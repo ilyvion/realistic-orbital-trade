@@ -1,0 +1,249 @@
+using DevTools.Testing;
+using RealisticOrbitalTrade.Comps;
+using RealisticOrbitalTrade.Patch;
+
+namespace RealisticOrbitalTrade.Tests;
+
+// A shuttle that can't finish loading says exactly what it's missing and why, in its inspect string
+// and in the renegotiation dialog, and god mode can send it off regardless.
+[TestFixture(TestType.Playing)]
+internal sealed class MissingCargoEndToEndTests
+{
+    private const int SteelToSell = 50;
+    private const int PartlyLoadedSteelToSell = 400;
+
+    // Long enough for every shuttle's autoload check to have run.
+    private const int AutoloadCheckTicks = 300;
+
+    private const float ShuttleCapacityKg = 40f;
+    private const int SteelForTwoShuttles = 120;
+
+    private static List<Thing> SteelOnMap(TradeScene scene) =>
+        [.. scene.Map.listerThings.ThingsOfDef(RimWorld.ThingDefOf.Steel)];
+
+    private static CompTradeShuttle FirstShuttle(TradeScene scene) =>
+        scene.CurrentSale!.Shuttles.First().shipThing.TryGetComp<CompTradeShuttle>();
+
+    private static IEnumerator SellForbidAndWaitForCheck(TradeScene scene)
+    {
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(RimWorld.ThingDefOf.Steel, SteelToSell);
+        yield return scene.SellAndWaitForLanding(RimWorld.ThingDefOf.Steel, SteelToSell);
+        foreach (var steel in SteelOnMap(scene))
+        {
+            steel.SetForbidden(true, warnOnFail: false);
+        }
+        yield return scene.TickFor(AutoloadCheckTicks);
+    }
+
+    [Test]
+    public static IEnumerator ForbiddenGoodsAreNamedInTheInspectString()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellForbidAndWaitForCheck(scene);
+
+        var comp = FirstShuttle(scene);
+        var shortfall = comp.requiredItemShortfalls.Single();
+        Expect.AreEqual(RequiredItemShortfallReason.Forbidden, shortfall.Reason);
+        Expect.AreEqual(SteelToSell, shortfall.Item.count);
+        Expect.IsTrue(
+            comp.CompInspectStringExtra()!
+                .Contains(shortfall.Label, StringComparison.OrdinalIgnoreCase),
+            "The inspect string doesn't name the forbidden goods"
+        );
+    }
+
+    [Test]
+    public static IEnumerator GoodsOutsideTheHomeAreaAreReportedAsSuch()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(RimWorld.ThingDefOf.Steel, SteelToSell);
+        yield return scene.SellAndWaitForLanding(RimWorld.ThingDefOf.Steel, SteelToSell);
+
+        foreach (var steel in SteelOnMap(scene))
+        {
+            scene.Map.areaManager.Home[steel.Position] = false;
+        }
+        yield return scene.TickFor(AutoloadCheckTicks);
+
+        Expect.AreEqual(
+            RequiredItemShortfallReason.OutsideHome,
+            FirstShuttle(scene).requiredItemShortfalls.Single().Reason
+        );
+    }
+
+    [Test]
+    public static IEnumerator FixingTheProblemClearsTheShortfall()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellForbidAndWaitForCheck(scene);
+        foreach (var steel in SteelOnMap(scene))
+        {
+            steel.SetForbidden(false, warnOnFail: false);
+        }
+
+        yield return scene.TickFor(AutoloadCheckTicks);
+
+        Expect.IsEmpty(FirstShuttle(scene).requiredItemShortfalls);
+    }
+
+    [Test]
+    public static IEnumerator RenegotiationFlagsTheRowOfGoodsThatCantBeLoaded()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellForbidAndWaitForCheck(scene);
+        var agreement = scene.TradeAgreement!;
+
+        Utils.BeginRenegotiation(agreement);
+        agreement.tradeShip.TryOpenComms(agreement.negotiator);
+        var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();
+        Expect.IsNotNull(dialog, "Renegotiating didn't reopen the trade dialog");
+        if (dialog == null)
+        {
+            yield break;
+        }
+
+        var deal = TradeSession.deal;
+        var steelRow = deal.AllTradeables.First(t =>
+            t.ThingDef == RimWorld.ThingDefOf.Steel && t.CountToTransfer < 0
+        );
+        var flagged = Rimworld_TradeUI_DrawTradeableRow.RenegotiationShortfallFor(steelRow);
+        Expect.AreEqual(RequiredItemShortfallReason.Forbidden, flagged?.Reason);
+        Expect.IsNull(
+            Rimworld_TradeUI_DrawTradeableRow.RenegotiationShortfallFor(deal.CurrencyTradeable),
+            "A row unrelated to the shortfall was flagged"
+        );
+
+        steelRow.ForceTo(0);
+        Expect.IsNull(
+            Rimworld_TradeUI_DrawTradeableRow.RenegotiationShortfallFor(steelRow),
+            "A row no longer being sold is still flagged"
+        );
+
+        dialog.Close(doCloseSound: false);
+    }
+
+    [Test]
+    public static IEnumerator LoadedShuttleSaysItIsWaitingForTheOthers()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.StopColonistsHauling();
+        scene.LimitShuttleCapacity(ShuttleCapacityKg);
+        scene.PlaceOnMap(steel, SteelForTwoShuttles);
+        yield return scene.SellAndWaitForLanding(steel, SteelForTwoShuttles);
+
+        var shuttles = scene.CurrentSale!.Shuttles;
+        Expect.GreaterThan(shuttles.Count, 1, "The sale wasn't split across shuttles");
+        var loaded = shuttles[0];
+        var notLoaded = shuttles[1];
+        var owed = loaded.ShuttleComp.requiredItems.Single(item => item.ThingDef == steel).Count;
+        while (owed > 0)
+        {
+            var stack = SteelOnMap(scene).First();
+            var taken = stack.SplitOff(Math.Min(owed, stack.stackCount));
+            owed -= taken.stackCount;
+            Expect.IsTrue(loaded.TransporterComp.innerContainer.TryAdd(taken));
+        }
+
+        var agreement = scene.TradeAgreement!;
+        Expect.AreEqual(shuttles.Count - 1, agreement.OtherShuttlesStillLoading(loaded.shipThing));
+        Expect.AreEqual(0, agreement.OtherShuttlesStillLoading(notLoaded.shipThing));
+        Expect.IsTrue(
+            loaded
+                .shipThing.TryGetComp<CompTradeShuttle>()
+                .CompInspectStringExtra()!
+                .Contains(
+                    "RealisticOrbitalTrade.WaitingForOtherShuttlesInspectString".Translate(
+                        shuttles.Count - 1
+                    ),
+                    StringComparison.Ordinal
+                ),
+            "The loaded shuttle doesn't say what it's waiting for"
+        );
+    }
+
+    [Test]
+    public static IEnumerator ForceLoadingCompleteOnlyOfferedInGodMode()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(RimWorld.ThingDefOf.Steel, SteelToSell);
+        yield return scene.SellAndWaitForLanding(RimWorld.ThingDefOf.Steel, SteelToSell);
+
+        string label = "RealisticOrbitalTrade.ForceLoadingComplete".Translate();
+        var comp = FirstShuttle(scene);
+        var previousGodMode = DebugSettings.godMode;
+        try
+        {
+            DebugSettings.godMode = false;
+            Expect.IsFalse(
+                comp.CompGetGizmosExtra().OfType<Command>().Any(g => g.defaultLabel == label)
+            );
+            DebugSettings.godMode = true;
+            Expect.IsTrue(
+                comp.CompGetGizmosExtra().OfType<Command>().Any(g => g.defaultLabel == label)
+            );
+        }
+        finally
+        {
+            DebugSettings.godMode = previousGodMode;
+        }
+    }
+
+    [Test]
+    public static IEnumerator ForcingAnEmptyShuttleOffKeepsTheGoodsAndStillPays()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(steel, SteelToSell);
+        yield return scene.SellAndWaitForLanding(steel, SteelToSell);
+
+        scene.TradeAgreement!.ForceToTraderLoadingComplete();
+        yield return scene.WaitForQuestToEnd();
+
+        var sale = scene.CurrentSale!;
+        sale.Count = 0;
+        scene.ExpectSaleCompleted();
+        Expect.AreEqual(SteelToSell, scene.CountOnMap(steel), "The colony lost the unloaded goods");
+    }
+
+    [Test]
+    public static IEnumerator ForcingAPartlyLoadedSaleHandsOverWhatWasLoaded()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.PlaceOnMap(steel, PartlyLoadedSteelToSell);
+        yield return scene.SellAndWaitForLanding(steel, PartlyLoadedSteelToSell);
+        yield return scene.WaitForPartialLoad();
+        scene.StopColonistsHauling();
+
+        var loaded = scene.LoadedInShuttles(steel);
+        scene.TradeAgreement!.ForceToTraderLoadingComplete();
+        yield return scene.WaitForQuestToEnd();
+
+        var sale = scene.CurrentSale!;
+        sale.Count = loaded;
+        scene.ExpectSaleCompleted();
+    }
+
+    [Test]
+    public static IEnumerator ForcingASplitSaleSendsEveryShuttleOff()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.StopColonistsHauling();
+        scene.LimitShuttleCapacity(ShuttleCapacityKg);
+        scene.PlaceOnMap(steel, SteelForTwoShuttles);
+        yield return scene.SellAndWaitForLanding(steel, SteelForTwoShuttles);
+        Expect.GreaterThan(scene.CurrentSale!.ShuttleCount, 1, "The sale wasn't split");
+
+        scene.TradeAgreement!.ForceToTraderLoadingComplete();
+        yield return scene.WaitForQuestToEnd();
+
+        scene.CurrentSale.Count = 0;
+        scene.ExpectSaleCompleted();
+    }
+}

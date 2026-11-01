@@ -1524,23 +1524,9 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             return true;
         }
 
-        checkingDepartureClearance = true;
-        try
+        if (ToTraderShuttlesNotLoaded().Count > 0)
         {
-            foreach (var ship in ToTraderTransportShips)
-            {
-                if (
-                    ship.shipThing is not { Spawned: true }
-                    || !ship.ShuttleComp.AllRequiredThingsLoaded
-                )
-                {
-                    return false;
-                }
-            }
-        }
-        finally
-        {
-            checkingDepartureClearance = false;
+            return false;
         }
 
         toTraderDepartureCleared = true;
@@ -1549,6 +1535,91 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             Find.SignalManager.SendSignal(new Signal(toTraderShuttlesLoadedSignal));
         }
         return true;
+    }
+
+    private List<TransportShip> ToTraderShuttlesNotLoaded()
+    {
+        checkingDepartureClearance = true;
+        try
+        {
+            return
+            [
+                .. ToTraderTransportShips.Where(ship =>
+                    ship.shipThing is not { Spawned: true }
+                    || !ship.ShuttleComp.AllRequiredThingsLoaded
+                ),
+            ];
+        }
+        finally
+        {
+            checkingDepartureClearance = false;
+        }
+    }
+
+    /// <summary>
+    /// How many other to-trader shuttles <paramref name="shuttle"/> is waiting on: 0 unless it's
+    /// fully loaded itself and held back only by the rest of a split sale.
+    /// </summary>
+    internal int OtherShuttlesStillLoading(Thing shuttle)
+    {
+        if (toTraderDepartureCleared || additionalToTraderTransportShips.Count == 0)
+        {
+            return 0;
+        }
+
+        var notLoaded = ToTraderShuttlesNotLoaded();
+        return notLoaded.Any(ship => ship.shipThing == shuttle) ? 0 : notLoaded.Count;
+    }
+
+    /// <summary>
+    /// The shortfall <paramref name="tradeable"/> is being sold despite, if any of the to-trader
+    /// shuttles has one for it.
+    /// </summary>
+    internal RequiredItemShortfall? ShortfallFor(Tradeable tradeable) =>
+        tradeable.CountToTransfer >= 0
+            ? null
+            : ToTraderTradeShuttleComps
+                .SelectMany(comp => comp.requiredItemShortfalls)
+                .FirstOrDefault(shortfall => tradeable.thingsColony.Any(shortfall.AppliesTo));
+
+    /// <summary>
+    /// Sends every to-trader shuttle off with whatever it holds right now, as if that were all
+    /// that was sold. The trader takes what's loaded, the colony keeps the rest, and the payment
+    /// and bought goods arrive as agreed.
+    /// </summary>
+    internal void ForceToTraderLoadingComplete()
+    {
+        if (toTraderTransportShip == null || ToTraderShuttlesDeparted)
+        {
+            return;
+        }
+
+        thingsSoldToTrader.Clear();
+        pawnsSoldToTrader.Clear();
+        reservedTraderThings.Clear();
+        lostSoldItems.Clear();
+        RenegotiationRequired = false;
+
+        foreach (var ship in ToTraderTransportShips)
+        {
+            ship.ShuttleComp.requiredItems.Clear();
+            ship.ShuttleComp.requiredPawns.Clear();
+            ship.TransporterComp.leftToLoad?.Clear();
+
+            if (ship.shipThing.TryGetComp<CompTradeShuttle>() is { } comp)
+            {
+                comp.requiredSpecificItems.Clear();
+                comp.requiredItemShortfalls.Clear();
+                comp.missingRequiredItems = false;
+                comp.requiredItemsForbidden = false;
+                comp.requiredItemsOutsideHome = false;
+            }
+
+            if (ship.shipThing.Map is { } map)
+            {
+                Utils.EndHaulJobsFor(ship.TransporterComp, map, _ => true);
+            }
+        }
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.Reflection.Emit;
+using RealisticOrbitalTrade.Comps;
 
 namespace RealisticOrbitalTrade.Patch;
 
@@ -11,6 +12,52 @@ namespace RealisticOrbitalTrade.Patch;
 internal static class Rimworld_TradeUI_DrawTradeableRow
 {
     private const float MassColumnWidth = 75f;
+
+    // The gap between the info card button and the label in
+    // TransferableUIUtility.DrawTransferableInfo.
+    private const float ShortfallIconX = 64f;
+    private const float ShortfallIconSize = 16f;
+
+    private static readonly Color ShortfallHighlightColor = new(1f, 0f, 0f, 0.15f);
+
+    /// <summary>
+    /// What's stopping <paramref name="trad"/>'s sold goods from being loaded, while renegotiating
+    /// a trade the player can still change the sale of.
+    /// </summary>
+    internal static RequiredItemShortfall? RenegotiationShortfallFor(Tradeable trad) =>
+        Utils.RenegotiatingBecauseDeparting
+            ? null
+            : Utils.RenegotiatingAgreement?.ShortfallFor(trad);
+
+    /// <summary>
+    /// Highlights <paramref name="rect"/> and explains why, when <paramref name="trad"/> has a
+    /// shortfall. Returns whether it does.
+    /// </summary>
+    internal static bool DrawShortfallHighlight(Rect rect, Tradeable trad)
+    {
+        if (RenegotiationShortfallFor(trad) is not { } shortfall)
+        {
+            return false;
+        }
+
+        Widgets.DrawBoxSolid(rect, ShortfallHighlightColor);
+        TooltipHandler.TipRegion(rect, shortfall.Tooltip);
+        return true;
+    }
+
+    // Parameters by position, since vanilla's names aren't part of what this patch relies on
+    // across the supported game versions.
+    internal static void Postfix(Rect __0, Tradeable __1)
+    {
+        if (DrawShortfallHighlight(__0, __1))
+        {
+            var iconY = __0.y + ((__0.height - ShortfallIconSize) / 2f);
+            GUI.DrawTexture(
+                new Rect(__0.x + ShortfallIconX, iconY, ShortfallIconSize, ShortfallIconSize),
+                CompTradeShuttle.MissingRequiredItemsIcon
+            );
+        }
+    }
 
     private static readonly MethodInfo _methodDrawMassColumnAndShrinkWidth = AccessTools.Method(
         typeof(Rimworld_TradeUI_DrawTradeableRow),

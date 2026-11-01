@@ -19,6 +19,9 @@
     <ItemGroup>
         <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.UserInterface.Window_DynamicTrade._currencyFont" />
         <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.UserInterface.Window_DynamicTrade.DrawCurrencyRow" />
+        <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.UserInterface.Window_DynamicTrade.ColumnCallbackSimple" />
+        <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.UserInterface.Window_DynamicTrade.ColumnCallbackProfiled" />
+        <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.InterfaceComponents.TableBox.TableRow`1" />
         <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.UserInterface.Columns.ColumnCounter" />
         <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.UserInterface.Columns.ColumnCounter.PostOpen" />
         <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.UserInterface.Columns.ColumnCounter._editableCache" />

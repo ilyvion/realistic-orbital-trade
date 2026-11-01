@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A trade shuttle's inspect text and Contents tab now list each item that can't currently be loaded, how much of it, and why: forbidden, outside the home area, condition changed or not found.
+- When renegotiating, the rows of sold goods that can't currently be loaded are highlighted, with a tooltip explaining why. This also works in Dynamic Trade Interface's trade window.
+- A fully loaded shuttle in a sale split across several shuttles now says it's waiting for the others, and how many are still loading.
+- In god mode, a trade shuttle has a 'Force loading complete' button. It sends all of the trade's shuttles off with whatever they hold: the trader takes only what's loaded, the colony keeps the rest, and the payment and bought goods arrive as agreed.
+
+### Changed
+
+- The missing-item message on a trade shuttle no longer appears when the real problem is that the negotiator is unavailable.
+
+### Fixed
+
+- Fixed renegotiating away a sold item damaged past the condition tolerance leaving it on the shuttle's required cargo, so the shuttle kept waiting for it and an error was logged.
+
 ## [0.16.0] - 2026-10-31
 
 ### Dependencies

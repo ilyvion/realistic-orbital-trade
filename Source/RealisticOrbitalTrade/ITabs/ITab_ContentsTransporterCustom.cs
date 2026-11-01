@@ -41,10 +41,20 @@ internal class ITab_ContentsTransporterCustom : ITab_ContentsTransporter
     // sold items, so it gets its own list here instead, sourced from TradeAgreement.lostSoldItems
     // rather than the "to load" list's own things, since there's no live Thing left to draw a row
     // for.
+    //
+    // Required cargo colonists can't currently haul (see CompTradeShuttle.requiredItemShortfalls)
+    // never gets a "to load" row either, so it's listed the same way.
     private void DoMissingSoldItemsList(Rect inRect, ref float curY)
     {
-        var lostSoldItems = SelThing.TryGetComp<CompTradeShuttle>()?.tradeAgreement?.lostSoldItems;
-        if (lostSoldItems is not { Count: > 0 })
+        var comp = SelThing.TryGetComp<CompTradeShuttle>();
+        if (comp == null)
+        {
+            return;
+        }
+
+        var lostSoldItems = comp.tradeAgreement?.lostSoldItems ?? [];
+        var shortfalls = comp.cancelled ? [] : comp.requiredItemShortfalls;
+        if (lostSoldItems.Count == 0 && shortfalls.Count == 0)
         {
             return;
         }
@@ -59,27 +69,47 @@ internal class ITab_ContentsTransporterCustom : ITab_ContentsTransporter
         );
         foreach (var record in lostSoldItems)
         {
-            DoMissingSoldItemRow(record, rect.width, ref curY2);
+            DoMissingItemRow(
+                record.def,
+                record.stuffDef,
+                record.Label,
+                "RealisticOrbitalTrade.MissingSoldItemTooltip".Translate(record.Label),
+                rect.width,
+                ref curY2
+            );
+        }
+        foreach (var shortfall in shortfalls)
+        {
+            DoMissingItemRow(
+                shortfall.Item.def,
+                shortfall.Item.stuffDef,
+                shortfall.Label,
+                shortfall.Tooltip,
+                rect.width,
+                ref curY2
+            );
         }
         Widgets.EndGroup();
         curY += curY2;
     }
 
-    private static void DoMissingSoldItemRow(
-        TradeAgreement.LostTradeItemRecord record,
+    private static void DoMissingItemRow(
+        ThingDef? def,
+        ThingDef? stuffDef,
+        string label,
+        string tooltip,
         float width,
         ref float curY
     )
     {
         Rect rect = new(0f, curY, width, 28f);
-        if (record.def != null)
+        if (def != null)
         {
-            _ = Widgets.InfoCardButton(rect.width - 24f, curY, record.def);
+            _ = Widgets.InfoCardButton(rect.width - 24f, curY, def);
             rect.width -= 24f;
-            Widgets.ThingIcon(new Rect(4f, curY, 28f, 28f), record.def, record.stuffDef);
+            Widgets.ThingIcon(new Rect(4f, curY, 28f, 28f), def, stuffDef);
         }
 
-        var label = record.Label;
         Text.Anchor = TextAnchor.MiddleLeft;
         GUI.color = Color.red;
         Rect labelRect = new(36f, curY, rect.width - 36f, rect.height);
@@ -88,10 +118,7 @@ internal class ITab_ContentsTransporterCustom : ITab_ContentsTransporter
         Text.WordWrap = true;
         Text.Anchor = TextAnchor.UpperLeft;
         GUI.color = Color.white;
-        TooltipHandler.TipRegion(
-            rect,
-            "RealisticOrbitalTrade.MissingSoldItemTooltip".Translate(label)
-        );
+        TooltipHandler.TipRegion(rect, tooltip);
 
         curY += 28f;
     }

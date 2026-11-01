@@ -1,4 +1,4 @@
-[![RimWorld 1.4](https://img.shields.io/badge/RimWorld-1.4-brightgreen.svg)](http://rimworldgame.com/) [![RimWorld 1.5](https://img.shields.io/badge/RimWorld-1.5-brightgreen.svg)](http://rimworldgame.com/) [![RimWorld 1.6](https://img.shields.io/badge/RimWorld-1.6-brightgreen.svg)](http://rimworldgame.com/) [![Build](https://github.com/ilyvion/realistic-orbital-trade/actions/workflows/build.yml/badge.svg)](https://github.com/ilyvion/realistic-orbital-trade/actions/workflows/build.yml)
+[![RimWorld 1.4](https://img.shields.io/badge/RimWorld-1.4-brightgreen.svg)](http://rimworldgame.com/) [![RimWorld 1.5](https://img.shields.io/badge/RimWorld-1.5-brightgreen.svg)](http://rimworldgame.com/) [![RimWorld 1.6](https://img.shields.io/badge/RimWorld-1.6-brightgreen.svg)](http://rimworldgame.com/) [![RimWorld 1.7](https://img.shields.io/badge/RimWorld-1.7-brightgreen.svg)](http://rimworldgame.com/) [![Build](https://github.com/ilyvion/realistic-orbital-trade/actions/workflows/build.yml/badge.svg)](https://github.com/ilyvion/realistic-orbital-trade/actions/workflows/build.yml)
 
 Has it ever bothered you how the orbital traders can just magically teleport items right out of your stockpiles? This mod puts an end to that. With **Realistic Orbital Trade**, your pawns will now have to load up a shuttle with the goods you sold before the orbital trader gets their hands on them AND before you get your hands on the goods you bought.
 
@@ -50,11 +50,15 @@ Mod compatibility is probably generally good, but there might be issues with mod
 
 ### My colonists won't load certain items onto the shuttle
 
+Select the shuttle first: its inspect text and Contents tab list anything that can't currently be loaded and why, and the same goods are highlighted when you renegotiate. A shuttle that's fully loaded in a sale split across several shuttles waits for the others, so check those too.
+
 First, make sure the items you're trying to sell are in the colony's home area. The code used by shuttles to find sendable items uses the same logic as the code for forming a caravan does for finding valid items, which has the same requirement. This is a vanilla behavior that I'm not particularly interested in modifying.
 
 Items sold to a trader are protected from other colony jobs the moment the deal is struck, so colonists shouldn't automatically eat, wear, or craft with something that's already been sold before a hauler gets around to loading it. That protection doesn't apply retroactively to a trade that was already in progress when you update the mod, though, and it can't stop an item from disappearing some other way (destroyed, stolen in a raid, etc.). If a required item is no longer available, right-click the shuttle to renegotiate the trade and remove it from the deal instead of failing the trade.
 
 Finally, make sure items are stored safely so they don't deteriorate too much. If you sold an item at 50% and it's now at 48%, that's not quite the item you promised to the trader anymore, and the shuttle won't accept it. The 'item condition matching tolerance' setting (2% by default) allows a small amount of wear and tear before this becomes a problem.
+
+If all else fails, a 'Force loading complete' button appears on the shuttle in god mode. It sends all of the trade's shuttles off with whatever they hold, the colony keeps the rest, and the agreed payment still arrives.
 
 ### Bug reports
 

@@ -26,6 +26,10 @@ internal class CompTradeShuttle : ThingComp
         ShaderDatabase.MetaOverlay
     );
 
+    internal static readonly Texture2D MissingRequiredItemsIcon = ContentFinder<Texture2D>.Get(
+        "UI/Overlays/ROT_TradeMissing"
+    );
+
     internal bool cancelled;
     internal bool isToTrader;
     internal TradeAgreement? tradeAgreement;
@@ -49,6 +53,10 @@ internal class CompTradeShuttle : ThingComp
     // colonists can haul, but matching items lie on the map outside the home area and outside any
     // storage - the shuttle loading jobs only look inside those.
     internal bool requiredItemsOutsideHome;
+
+    // Same recomputation caveat as missingRequiredItems. What this shuttle is still owed that
+    // colonists can't currently haul, item by item.
+    internal readonly List<RequiredItemShortfall> requiredItemShortfalls = [];
 
     internal Action<int>? extendDepartureTimeAction;
     internal int timesBoughtMoreTime;
@@ -210,20 +218,6 @@ internal class CompTradeShuttle : ThingComp
             stringBuilder.AppendInNewLine(
                 "RealisticOrbitalTrade.RenegotiationRequiredInspectString".Translate()
             );
-            if (tradeAgreement.lostSoldItems.Count > 0)
-            {
-#if v1_6_OR_GREATER
-                _ =
-#endif
-                stringBuilder.AppendInNewLine(
-                    "RealisticOrbitalTrade.MissingSoldItemsLabel".Translate()
-                        + ": "
-                        + tradeAgreement
-                            .lostSoldItems.Select(r => r.Label)
-                            .ToCommaList()
-                            .CapitalizeFirst()
-                );
-            }
         }
         else if (requiredItemsForbidden)
         {
@@ -243,13 +237,41 @@ internal class CompTradeShuttle : ThingComp
                 "RealisticOrbitalTrade.RequiredItemsOutsideHomeInspectString".Translate()
             );
         }
-        else if (missingRequiredItems)
+        else if (missingRequiredItems && tradeAgreement is not { NegotiatorAvailable: false })
         {
 #if v1_6_OR_GREATER
             _ =
 #endif
             stringBuilder.AppendInNewLine(
                 "RealisticOrbitalTrade.RequiredItemsMissingInspectString".Translate()
+            );
+        }
+
+        var missingLabels = (tradeAgreement?.lostSoldItems.Select(r => r.Label) ?? [])
+            .Concat(requiredItemShortfalls.Select(s => s.Label))
+            .ToList();
+        if (missingLabels.Count > 0)
+        {
+#if v1_6_OR_GREATER
+            _ =
+#endif
+            stringBuilder.AppendInNewLine(
+                "RealisticOrbitalTrade.MissingSoldItemsLabel".Translate()
+                    + ": "
+                    + missingLabels.ToCommaList().CapitalizeFirst()
+            );
+        }
+
+        var otherShuttlesLoading = tradeAgreement?.OtherShuttlesStillLoading(parent) ?? 0;
+        if (otherShuttlesLoading > 0)
+        {
+#if v1_6_OR_GREATER
+            _ =
+#endif
+            stringBuilder.AppendInNewLine(
+                "RealisticOrbitalTrade.WaitingForOtherShuttlesInspectString".Translate(
+                    otherShuttlesLoading
+                )
             );
         }
 
@@ -462,6 +484,7 @@ internal class CompTradeShuttle : ThingComp
             );
 
         requiredItemsOutsideHome = false;
+        tmpItemsOutsideHome.Clear();
         if (missingRequiredItems)
         {
             CollectItemsOutsideHome(parent.Map, tmpItemsOutsideHome);
@@ -470,6 +493,22 @@ internal class CompTradeShuttle : ThingComp
                 tmpRequiredGenericItems,
                 tmpAllSendableItems,
                 tmpItemsOutsideHome
+            );
+        }
+
+        requiredItemShortfalls.Clear();
+        // Without a negotiator there's no list of sendable items to compare against.
+        if (tradeAgreement.NegotiatorAvailable)
+        {
+            requiredItemShortfalls.AddRange(
+                ComputeShortfalls(
+                    tmpRequiredSpecificItems,
+                    tmpRequiredGenericItems,
+                    tmpColonySendableItems,
+                    tmpCarriedSendableItems,
+                    tmpItemsOutsideHome,
+                    IsForbiddenToPlayer
+                )
             );
         }
 
@@ -525,6 +564,98 @@ internal class CompTradeShuttle : ThingComp
                 );
             }
         }
+    }
+
+    /// <summary>
+    /// What's still owed that colonists can't haul, item by item. A requirement can produce two
+    /// entries: its forbidden part and the part that can't be found at all.
+    /// <paramref name="isForbidden"/> is injected so this can be unit tested without a live map.
+    /// </summary>
+    internal static List<RequiredItemShortfall> ComputeShortfalls(
+        IEnumerable<ThingDefCountWithRequirements> remainingSpecificItems,
+        IEnumerable<ThingDefCount> remainingGenericItems,
+        IEnumerable<Thing> colonyItems,
+        IEnumerable<Thing> inFlightItems,
+        IEnumerable<Thing> itemsOutsideHome,
+        Func<Thing, bool> isForbidden
+    )
+    {
+        var colony = colonyItems.ToList();
+        var inFlight = inFlightItems.ToList();
+        var outsideHome = itemsOutsideHome.ToList();
+        List<RequiredItemShortfall> shortfalls = [];
+
+        void AddShortfalls(
+            int needed,
+            Func<Thing, bool> matches,
+            Func<Thing, bool> matchesOtherCondition,
+            Func<int, ThingDefCountWithRequirements> itemWithCount,
+            bool matchesByDefOnly
+        )
+        {
+            var stillNeeded = needed - inFlight.Where(matches).Sum(t => t.stackCount);
+            if (stillNeeded <= 0)
+            {
+                return;
+            }
+
+            var colonyMatches = colony.Where(matches).ToList();
+            var total = colonyMatches.Sum(t => t.stackCount);
+            var available = colonyMatches.Where(t => !isForbidden(t)).Sum(t => t.stackCount);
+
+            var forbidden = Math.Min(stillNeeded, total) - available;
+            if (forbidden > 0)
+            {
+                shortfalls.Add(
+                    new(
+                        itemWithCount(forbidden),
+                        RequiredItemShortfallReason.Forbidden,
+                        matchesByDefOnly
+                    )
+                );
+            }
+
+            var notFound = stillNeeded - total;
+            if (notFound > 0)
+            {
+                var reason =
+                    outsideHome.Any(matches) ? RequiredItemShortfallReason.OutsideHome
+                    : colony.Concat(outsideHome).Any(matchesOtherCondition)
+                        ? RequiredItemShortfallReason.ConditionChanged
+                    : RequiredItemShortfallReason.NotFound;
+                shortfalls.Add(new(itemWithCount(notFound), reason, matchesByDefOnly));
+            }
+        }
+
+        foreach (var item in remainingSpecificItems)
+        {
+            if (item.count > 0)
+            {
+                AddShortfalls(
+                    item.count,
+                    item.Matches,
+                    thing => item.healthAffectsPrice && item.MatchesIgnoringHitPoints(thing),
+                    item.WithCount,
+                    matchesByDefOnly: false
+                );
+            }
+        }
+
+        foreach (var item in remainingGenericItems)
+        {
+            if (item.Count > 0)
+            {
+                AddShortfalls(
+                    item.Count,
+                    thing => thing.def == item.ThingDef,
+                    _ => false,
+                    count => new() { def = item.ThingDef, count = count },
+                    matchesByDefOnly: true
+                );
+            }
+        }
+
+        return shortfalls;
     }
 
     /// <summary>
@@ -955,6 +1086,33 @@ internal class CompTradeShuttle : ThingComp
         }
     }
 
+    public override IEnumerable<Gizmo> CompGetGizmosExtra()
+    {
+        foreach (var gizmo in base.CompGetGizmosExtra())
+        {
+            yield return gizmo;
+        }
+
+        if (!DebugSettings.godMode || !isToTrader || cancelled || tradeAgreement == null)
+        {
+            yield break;
+        }
+
+        yield return new Command_Action
+        {
+            defaultLabel = "RealisticOrbitalTrade.ForceLoadingComplete".Translate(),
+            defaultDesc = "RealisticOrbitalTrade.ForceLoadingCompleteDesc".Translate(),
+            action = () =>
+                Find.WindowStack.Add(
+                    Dialog_MessageBox.CreateConfirmation(
+                        "RealisticOrbitalTrade.ConfirmForceLoadingComplete".Translate(),
+                        tradeAgreement.ForceToTraderLoadingComplete,
+                        destructive: true
+                    )
+                ),
+        };
+    }
+
     public override IEnumerable<FloatMenuOption> CompFloatMenuOptions(Pawn selPawn)
     {
         ArgumentNullException.ThrowIfNull(selPawn);
@@ -1115,7 +1273,22 @@ internal class ThingDefCountWithRequirements : IExposable
         Scribe_References.Look(ref requiredThing, "requiredThing");
     }
 
-    internal bool Matches(Thing thing)
+    internal bool Matches(Thing thing) =>
+        MatchesIgnoringHitPoints(thing)
+        && (
+            !healthAffectsPrice
+            || HitPointsWithinTolerance(
+                (isInnerThing ? thing.GetInnerIfMinified() : thing).HitPoints,
+                hitPoints,
+                maxHitPoints,
+                Settings._hitPointsTolerancePercent
+            )
+        );
+
+    /// <summary>
+    /// Whether <paramref name="thing"/> is the required kind of item, whatever condition it's in.
+    /// </summary>
+    internal bool MatchesIgnoringHitPoints(Thing thing)
     {
         if (isInnerThing)
         {
@@ -1133,15 +1306,6 @@ internal class ThingDefCountWithRequirements : IExposable
             && stuffDef == thing.Stuff
             && count != 0
             && (requiredThing == null || requiredThing == thing)
-            && (
-                !healthAffectsPrice
-                || HitPointsWithinTolerance(
-                    thing.HitPoints,
-                    hitPoints,
-                    maxHitPoints,
-                    Settings._hitPointsTolerancePercent
-                )
-            )
             && (!hasQuality || thingQuality == quality);
     }
 
@@ -1181,7 +1345,8 @@ internal class ThingDefCountWithRequirements : IExposable
     /// <summary>
     /// Finds the first entry in <paramref name="requiredSpecificItems"/> matching
     /// <paramref name="thing"/> and reduces its count by <paramref name="leftToTakeOff"/>,
-    /// removing the entry entirely if its count would be fully consumed.
+    /// removing the entry entirely if its count would be fully consumed. An item whose condition
+    /// has drifted out of tolerance still reduces the entry it was sold under.
     /// </summary>
     /// <returns><see langword="false"/> if no matching entry was found.</returns>
     internal static bool TryReduceRequiredCount(
@@ -1190,7 +1355,9 @@ internal class ThingDefCountWithRequirements : IExposable
         ref int leftToTakeOff
     )
     {
-        var thingDefCount = requiredSpecificItems.FirstOrDefault(t => t.Matches(thing));
+        var thingDefCount =
+            requiredSpecificItems.FirstOrDefault(t => t.Matches(thing))
+            ?? requiredSpecificItems.FirstOrDefault(t => t.MatchesIgnoringHitPoints(thing));
         if (thingDefCount == null)
         {
             return false;
