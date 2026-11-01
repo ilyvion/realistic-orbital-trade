@@ -12,6 +12,7 @@ internal sealed class OffMapNegotiatorTests
     private const int SteelToSell = 400;
     private const int LetterCheckTicks = 120;
     private const string FailedSignal = "ROT.Test.DepartureFailed";
+    private const float MinCellsFromShuttle = 10f;
 
     private static IEnumerator SellAndLand(TradeScene scene)
     {
@@ -130,8 +131,14 @@ internal sealed class OffMapNegotiatorTests
         using var scene = new TradeScene(Find.CurrentMap);
         yield return SellAndLand(scene);
         var colonist = OtherColonist(scene);
+        MoveAwayFromShuttle(scene, colonist);
 
         OrderRenegotiation(scene);
+        Expect.AreEqual(
+            JobDefOf.ROT_RenegotiateTrade,
+            colonist.CurJobDef,
+            "The colonist didn't start walking to the shuttle"
+        );
         scene.MoveToOtherMap(scene.TradeAgreement!.negotiator);
         yield return scene.TickUntil(() =>
             colonist.CurJobDef != JobDefOf.ROT_RenegotiateTrade
@@ -141,5 +148,25 @@ internal sealed class OffMapNegotiatorTests
         var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();
         dialog?.Close(doCloseSound: false);
         Expect.IsNull(dialog, "The trade dialog opened with the negotiator on another map");
+    }
+
+    // A colonist already touching the shuttle opens the trade dialog as soon as the job starts.
+    private static void MoveAwayFromShuttle(TradeScene scene, Pawn pawn)
+    {
+        var shuttle = Shuttle(scene);
+        var cell = GenRadial
+            .RadialCellsAround(shuttle.Position, 20f, useCenter: false)
+            .First(cell =>
+                cell.DistanceTo(shuttle.Position) >= MinCellsFromShuttle
+                && cell.Standable(scene.Map)
+                && scene.Map.reachability.CanReach(
+                    cell,
+                    shuttle,
+                    PathEndMode.Touch,
+                    TraverseParms.For(TraverseMode.PassDoors)
+                )
+            );
+        pawn.DeSpawn();
+        _ = GenSpawn.Spawn(pawn, cell, scene.Map);
     }
 }
