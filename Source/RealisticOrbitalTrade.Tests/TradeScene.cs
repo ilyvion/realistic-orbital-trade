@@ -24,6 +24,9 @@ internal sealed class TradeScene : IDisposable
 
     private const ulong SceneRandSeed = 1218943160;
 
+    // How far from a walled off stack a colonist moved out of its ring can end up.
+    private const float RingClearanceRadius = 8f;
+
     private readonly SettingsSnapshot previousSettings = SettingsSnapshot.Capture();
     private readonly CompProperties_Transporter shuttleTransporter =
         TransportShipDefOf.Ship_Shuttle.shipThing.GetCompProperties<CompProperties_Transporter>();
@@ -377,11 +380,11 @@ internal sealed class TradeScene : IDisposable
 
     internal void WallOff(Thing stack, bool withForbiddenDoor = false)
     {
-        var addDoor = withForbiddenDoor;
+        MoveColonistsOutOfRing(stack);
+        var doorCell = withForbiddenDoor ? DoorCellOf(stack) : IntVec3.Invalid;
         foreach (var cell in GenAdj.CellsAdjacent8Way(stack))
         {
-            var isDoor = addDoor && GenAdj.CellsAdjacentCardinal(stack).Contains(cell);
-            addDoor &= !isDoor;
+            var isDoor = cell == doorCell;
             var building = GenSpawn.Spawn(
                 ThingMaker.MakeThing(
                     isDoor ? RimWorld.ThingDefOf.Door : RimWorld.ThingDefOf.Wall,
@@ -397,6 +400,46 @@ internal sealed class TradeScene : IDisposable
             }
             spawned.Add(building);
         }
+    }
+
+    // Where WallOff puts the door in the ring around this stack.
+    internal static IntVec3 DoorCellOf(Thing stack) =>
+        GenAdj.CellsAdjacent8Way(stack).First(GenAdj.CellsAdjacentCardinal(stack).Contains);
+
+    // Reachability searches out from a colonist's own cell whatever is on it, so a colonist on a
+    // ring cell reaches both sides of the ring.
+    private void MoveColonistsOutOfRing(Thing stack)
+    {
+        var ring = stack.OccupiedRect().ExpandedBy(1);
+        foreach (
+            var pawn in spawned
+                .OfType<Pawn>()
+                .Where(pawn =>
+                    pawn.Map == Map
+                    && (ring.Contains(pawn.Position) || ring.Contains(pawn.pather.nextCell))
+                )
+                .ToList()
+        )
+        {
+            MoveColonist(
+                pawn,
+                GenRadial
+                    .RadialCellsAround(stack.Position, RingClearanceRadius, useCenter: false)
+                    .First(cell =>
+                        !ring.Contains(cell)
+                        && cell.Standable(Map)
+                        && cell.GetFirstItem(Map) == null
+                        && cell.GetFirstPawn(Map) == null
+                    )
+            );
+        }
+    }
+
+    // Puts a colonist straight on this cell, ending what it was doing.
+    internal void MoveColonist(Pawn pawn, IntVec3 cell)
+    {
+        pawn.DeSpawn();
+        _ = GenSpawn.Spawn(pawn, cell, Map);
     }
 
     internal int CountOnMap(ThingDef def) =>

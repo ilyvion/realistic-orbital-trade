@@ -1,6 +1,7 @@
 using DevTools.Testing;
 using RealisticOrbitalTrade.Comps;
 using RealisticOrbitalTrade.Patch;
+using Verse.AI;
 
 namespace RealisticOrbitalTrade.Tests;
 
@@ -121,6 +122,33 @@ internal sealed class MissingCargoEndToEndTests
             RequiredItemShortfallReason.OutOfReach,
             FirstShuttle(scene).requiredItemShortfalls.Single().Reason
         );
+    }
+
+    [Test]
+    public static void WallingOffGoodsMovesColonistsOutOfTheRing()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.PlaceOnMap(steel, SteelToSell);
+        var stack = SteelOnMap(scene).Single();
+        var ring = stack.OccupiedRect().ExpandedBy(1);
+        var onDoorCell = scene.Negotiator;
+        var onStack = scene.SpawnPawn();
+        var onWallCell = scene.SpawnPawn();
+        scene.MoveColonist(onDoorCell, TradeScene.DoorCellOf(stack));
+        scene.MoveColonist(onStack, stack.Position);
+        scene.MoveColonist(onWallCell, ring.Corners.First());
+
+        scene.WallOff(stack, withForbiddenDoor: true);
+
+        foreach (var colonist in new[] { onDoorCell, onStack, onWallCell })
+        {
+            Expect.IsFalse(ring.Contains(colonist.Position), "A colonist was left in the ring");
+            Expect.IsFalse(
+                colonist.CanReach(stack, PathEndMode.Touch, Danger.Deadly),
+                "A colonist can still reach the walled off goods"
+            );
+        }
     }
 
     [Test]
