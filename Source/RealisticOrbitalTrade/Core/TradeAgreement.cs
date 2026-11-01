@@ -430,10 +430,8 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
 
     internal static bool IsSoldPawnLost(Pawn? pawn) => pawn == null || pawn.Destroyed;
 
-    // Pawn_TraderTracker.ColonyThingsWillingToBuy() dereferences negotiator.Map, so it can't run
-    // once the negotiator has died or otherwise left the map. The player has to register a
-    // replacement negotiator with the shuttle (see JobDriver_RegisterAsNegotiator) before
-    // autoload/renegotiation can resume, rather than one being picked automatically, since who
+    // Renegotiating needs a spawned negotiator. The player registers a replacement with the shuttle
+    // (see JobDriver_RegisterAsNegotiator) rather than one being picked automatically, since who
     // negotiates affects trade prices.
     public bool NegotiatorAvailable => negotiator.Spawned;
 
@@ -450,10 +448,58 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     // CompTradeShuttle.AllRequiredThingsLoaded) until a renegotiation re-balances the deal.
     public bool RenegotiationRequired;
 
-    public IEnumerable<Thing> ColonyThingsTraderWillingToBuy() =>
-        NegotiatorAvailable
-            ? new Pawn_TraderTracker(negotiator).ColonyThingsWillingToBuy(negotiator)
-            : [];
+    /// <summary>
+    /// The items on <paramref name="map"/> that can be sold to <paramref name="trader"/>, whether
+    /// or not anyone can currently reach them.
+    /// </summary>
+    /// <remarks>
+    /// Mirrors <c>Pawn_TraderTracker.ColonyThingsWillingToBuy</c> without its reachability checks
+    /// and colony pawns. Check it against that method on every game version upgrade and bring over
+    /// any new item sources or filters.
+    /// </remarks>
+    internal static IEnumerable<Thing> SellableColonyItems(Map map, ITrader trader)
+    {
+        foreach (var thing in map.listerThings.AllThings)
+        {
+            if (
+                thing.def.category == ThingCategory.Item
+                && TradeUtility.PlayerSellableNow(thing, trader)
+                && !thing.Position.Fogged(map)
+                && (map.areaManager.Home[thing.Position] || thing.IsInAnyStorage())
+            )
+            {
+                yield return thing;
+            }
+        }
+
+        if (ModsConfig.BiotechActive)
+        {
+            foreach (
+                var geneBank in map.listerBuildings.AllBuildingsColonistOfDef(
+                    RimWorld.ThingDefOf.GeneBank
+                )
+            )
+            {
+                if (geneBank.TryGetComp<CompGenepackContainer>() is { } container)
+                {
+                    foreach (var genepack in container.ContainedGenepacks)
+                    {
+                        yield return genepack;
+                    }
+                }
+            }
+        }
+
+#if v1_5_OR_GREATER
+        foreach (var haulSource in map.listerBuildings.AllColonistBuildingsOfType<IHaulSource>())
+        {
+            foreach (var held in (IEnumerable<Thing>)haulSource.GetDirectlyHeldThings())
+            {
+                yield return held;
+            }
+        }
+#endif
+    }
 
 #pragma warning disable CS8618 // Required by savegame logic
     public TradeAgreement()
@@ -818,7 +864,18 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     // ReconcileReservation), so there'd be no way to tell how much of it is actually spare.
     private bool TrySubstituteFor(Thing thing, int lostCount)
     {
-        var sendableItems = ColonyThingsTraderWillingToBuy()
+        var shuttle = ToTraderTransportShips
+            .Select(ship => ship.shipThing)
+            .FirstOrDefault(shipThing => shipThing.Spawned);
+        var map = shuttle?.Map ?? tradeShip.Map;
+        if (map == null)
+        {
+            return false;
+        }
+
+        var reachable = CompTradeShuttle.ReachableByLoaders(map, shuttle);
+        var sendableItems = SellableColonyItems(map, tradeShip)
+            .Where(candidate => candidate.def == thing.def && reachable(candidate))
             .Select(candidate =>
                 (candidate, spareCount: candidate.stackCount - ReservedCountFor(candidate))
             );
@@ -1584,8 +1641,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
 
     /// <summary>
     /// Works out what each to-trader shuttle can't get hauled to it, with
-    /// <paramref name="colonyItems"/> divided between them. Without a negotiator there's no list of
-    /// what's sellable to compare against, so nothing is reported.
+    /// <paramref name="colonyItems"/> divided between them.
     /// </summary>
     internal void UpdateRequiredItemShortfalls(Thing shuttle, IReadOnlyList<Thing> colonyItems)
     {
@@ -1594,18 +1650,13 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         {
             comp.requiredItemShortfalls.Clear();
         }
-        if (!NegotiatorAvailable)
-        {
-            return;
-        }
 
         var map = shuttle.Map;
         List<Thing>? outsideHome = null;
-        List<Thing>? outOfReach = null;
         var shortfalls = new RequiredItemShortfallCalculator(
             colonyItems,
             CompTradeShuttle.IsForbiddenToPlayer,
-            CompTradeShuttle.ReachableByLoaders(shuttle),
+            CompTradeShuttle.ReachableByLoaders(map, shuttle),
             () =>
             {
                 if (outsideHome == null)
@@ -1614,20 +1665,6 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                     CompTradeShuttle.CollectItemsOutsideHome(map, outsideHome);
                 }
                 return outsideHome;
-            },
-            () =>
-            {
-                if (outOfReach == null)
-                {
-                    outOfReach = [];
-                    CompTradeShuttle.CollectItemsOutOfReach(
-                        map,
-                        negotiator,
-                        colonyItems,
-                        outOfReach
-                    );
-                }
-                return outOfReach;
             }
         ).Compute([.. comps.Select(comp => comp.CargoNeed(map))]);
 

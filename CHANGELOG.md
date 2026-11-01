@@ -16,13 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- While the negotiator is unavailable, a trade shuttle shows the general attention icon, and no longer claims that sold goods are missing or outside the home area.
+- A trade shuttle keeps loading while the negotiator is unavailable. A new negotiator is only needed to renegotiate the trade.
 
 ### Fixed
 
 - Fixed renegotiating away a sold item damaged past the condition tolerance leaving it on the shuttle's required cargo, so the shuttle kept waiting for it and an error was logged.
 - Fixed trade shuttles giving no warning when colonists couldn't reach the sold goods, for example behind a forbidden door.
 - Fixed a sale split across several shuttles counting the same stock for each of them, which delayed shortage warnings until stock ran out and could report the wrong amounts and reasons.
+- Fixed a trade shuttle only loading goods its negotiator could reach, so a walled-in negotiator, or one on another map, could stall loading even when other colonists could reach the goods.
 
 ## [0.16.0] - 2026-10-31
 

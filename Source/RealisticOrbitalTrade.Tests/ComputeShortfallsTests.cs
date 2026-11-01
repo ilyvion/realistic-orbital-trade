@@ -36,7 +36,6 @@ internal sealed class ComputeShortfallsTests
         IReadOnlyList<ShuttleCargoNeed> shuttles,
         IEnumerable<Thing>? colony = null,
         IReadOnlyList<Thing>? outsideHome = null,
-        IReadOnlyList<Thing>? outOfReach = null,
         Func<Thing, bool>? isForbidden = null,
         Func<Thing, bool>? isReachable = null
     ) =>
@@ -44,8 +43,7 @@ internal sealed class ComputeShortfallsTests
             colony ?? [],
             isForbidden ?? (_ => false),
             isReachable ?? (_ => true),
-            () => outsideHome ?? [],
-            () => outOfReach ?? []
+            () => outsideHome ?? []
         ).Compute(shuttles);
 
     private static List<RequiredItemShortfall> ComputeGeneric(
@@ -54,18 +52,10 @@ internal sealed class ComputeShortfallsTests
         IEnumerable<Thing>? colony = null,
         IEnumerable<Thing>? inFlight = null,
         IReadOnlyList<Thing>? outsideHome = null,
-        IReadOnlyList<Thing>? outOfReach = null,
         Func<Thing, bool>? isForbidden = null,
         Func<Thing, bool>? isReachable = null
     ) =>
-        Compute(
-                [Generic(def, required, inFlight)],
-                colony,
-                outsideHome,
-                outOfReach,
-                isForbidden,
-                isReachable
-            )
+        Compute([Generic(def, required, inFlight)], colony, outsideHome, isForbidden, isReachable)
             .Single();
 
     private static void ExpectShortfall(
@@ -269,16 +259,6 @@ internal sealed class ComputeShortfallsTests
             .Single();
 
         ExpectShortfall(shortfall, RequiredItemShortfallReason.Forbidden, 10);
-    }
-
-    [Test]
-    public static void StockTheSellableScanLeftOutIsReportedAsOutOfReach()
-    {
-        var def = NewDef();
-
-        var shortfall = ComputeGeneric(def, 10, outOfReach: [NewThing(def, 10)]).Single();
-
-        ExpectShortfall(shortfall, RequiredItemShortfallReason.OutOfReach, 10);
     }
 
     [Test]

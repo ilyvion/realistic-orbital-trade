@@ -248,10 +248,11 @@ internal sealed class TradeScene : IDisposable
     internal void LimitShuttleCapacity(float kilograms) =>
         shuttleTransporter.massCapacity = kilograms;
 
-    // Places the goods loose on the map next to the beacon, in as many stacks as they need.
-    internal void PlaceOnMap(ThingDef def, int count)
+    // Places the goods loose on the map next to the beacon, or at an offset from it if given, in as
+    // many stacks as they need.
+    internal void PlaceOnMap(ThingDef def, int count, IntVec3? offsetFromBeacon = null)
     {
-        var center = Map.Center + new IntVec3(2, 0, 0);
+        var center = Map.Center + (offsetFromBeacon ?? new IntVec3(2, 0, 0));
         while (count > 0)
         {
             var thing = ThingMaker.MakeThing(def);
@@ -262,32 +263,37 @@ internal sealed class TradeScene : IDisposable
         }
     }
 
-    // Walls in every stack of the def on the map, leaving a forbidden door in the ring if asked for
-    // one: colonists can't pass it, but it doesn't count against what the negotiator can reach.
+    // Walls in every stack of the def on the map, leaving a forbidden door colonists can't pass in
+    // the ring if asked for one.
     internal void WallOffStacksOf(ThingDef def, bool withForbiddenDoor)
     {
         foreach (var stack in Map.listerThings.ThingsOfDef(def).ToList())
         {
-            var addDoor = withForbiddenDoor;
-            foreach (var cell in GenAdj.CellsAdjacent8Way(stack))
+            WallOff(stack, withForbiddenDoor);
+        }
+    }
+
+    internal void WallOff(Thing stack, bool withForbiddenDoor = false)
+    {
+        var addDoor = withForbiddenDoor;
+        foreach (var cell in GenAdj.CellsAdjacent8Way(stack))
+        {
+            var isDoor = addDoor && GenAdj.CellsAdjacentCardinal(stack).Contains(cell);
+            addDoor &= !isDoor;
+            var building = GenSpawn.Spawn(
+                ThingMaker.MakeThing(
+                    isDoor ? RimWorld.ThingDefOf.Door : RimWorld.ThingDefOf.Wall,
+                    RimWorld.ThingDefOf.Steel
+                ),
+                cell,
+                Map
+            );
+            building.SetFaction(Faction.OfPlayer);
+            if (isDoor)
             {
-                var isDoor = addDoor && GenAdj.CellsAdjacentCardinal(stack).Contains(cell);
-                addDoor &= !isDoor;
-                var building = GenSpawn.Spawn(
-                    ThingMaker.MakeThing(
-                        isDoor ? RimWorld.ThingDefOf.Door : RimWorld.ThingDefOf.Wall,
-                        RimWorld.ThingDefOf.Steel
-                    ),
-                    cell,
-                    Map
-                );
-                building.SetFaction(Faction.OfPlayer);
-                if (isDoor)
-                {
-                    building.SetForbidden(true, warnOnFail: false);
-                }
-                spawned.Add(building);
+                building.SetForbidden(true, warnOnFail: false);
             }
+            spawned.Add(building);
         }
     }
 

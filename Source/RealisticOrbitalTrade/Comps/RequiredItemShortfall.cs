@@ -60,8 +60,7 @@ internal sealed class RequiredItemShortfallCalculator(
     IEnumerable<Thing> colonyItems,
     Func<Thing, bool> isForbidden,
     Func<Thing, bool> isReachable,
-    Func<IReadOnlyList<Thing>> itemsOutsideHome,
-    Func<IReadOnlyList<Thing>> itemsOutOfReach
+    Func<IReadOnlyList<Thing>> itemsOutsideHome
 )
 {
     private sealed class Requirement(
@@ -236,11 +235,7 @@ internal sealed class RequiredItemShortfallCalculator(
 
     private RequiredItemShortfallReason ReasonForStockNotInColony(Requirement requirement) =>
         itemsOutsideHome().Any(requirement.Matches) ? RequiredItemShortfallReason.OutsideHome
-        : itemsOutOfReach().Any(requirement.Matches) ? RequiredItemShortfallReason.OutOfReach
-        : colony
-            .Concat(itemsOutsideHome())
-            .Concat(itemsOutOfReach())
-            .Any(requirement.MatchesOtherCondition)
+        : colony.Concat(itemsOutsideHome()).Any(requirement.MatchesOtherCondition)
             ? RequiredItemShortfallReason.ConditionChanged
         : RequiredItemShortfallReason.NotFound;
 }

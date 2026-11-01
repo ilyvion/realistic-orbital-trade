@@ -18,6 +18,8 @@ internal sealed class MissingCargoEndToEndTests
     private const float ShuttleCapacityKg = 40f;
     private const int SteelForTwoShuttles = 120;
 
+    private static readonly IntVec3 SpareSteelOffset = new(8, 0, 8);
+
     private static List<Thing> SteelOnMap(TradeScene scene) =>
         [.. scene.Map.listerThings.ThingsOfDef(RimWorld.ThingDefOf.Steel)];
 
@@ -122,17 +124,12 @@ internal sealed class MissingCargoEndToEndTests
     }
 
     [Test]
-    public static IEnumerator NoGoodsAreReportedMissingWhileTheNegotiatorIsUnavailable()
+    public static IEnumerator ShortagesAreStillReportedWithoutANegotiator()
     {
         using var scene = new TradeScene(Find.CurrentMap);
         yield return SellForbidAndWaitForCheck(scene);
         var comp = FirstShuttle(scene);
-        Expect.IsNotEmpty(comp.requiredItemShortfalls);
 
-        foreach (var steel in SteelOnMap(scene))
-        {
-            scene.Map.areaManager.Home[steel.Position] = false;
-        }
         var agreement = scene.TradeAgreement!;
         var negotiator = agreement.negotiator;
         agreement.negotiator = new Pawn();
@@ -141,25 +138,78 @@ internal sealed class MissingCargoEndToEndTests
 
         var inspect = comp.CompInspectStringExtra()!;
         agreement.negotiator = negotiator;
-        foreach (var steel in SteelOnMap(scene))
-        {
-            scene.Map.areaManager.Home[steel.Position] = true;
-        }
 
-        Expect.IsEmpty(comp.requiredItemShortfalls);
-        Expect.IsFalse(
+        var shortfall = comp.requiredItemShortfalls.Single();
+        Expect.AreEqual(RequiredItemShortfallReason.Forbidden, shortfall.Reason);
+        Expect.AreEqual(SteelToSell, shortfall.Item.count);
+        Expect.IsTrue(
             inspect.Contains(
-                "RealisticOrbitalTrade.RequiredItemsOutsideHomeInspectString".Translate(),
+                "RealisticOrbitalTrade.NegotiatorUnavailableInspectString".Translate(),
                 StringComparison.Ordinal
             ),
-            "The inspect string blames the home area while the negotiator is unavailable"
+            "The inspect string doesn't say the negotiator is gone"
         );
-        Expect.IsFalse(
-            inspect.Contains(
-                "RealisticOrbitalTrade.RequiredItemsMissingInspectString".Translate(),
-                StringComparison.Ordinal
-            ),
-            "The inspect string says goods are missing while the negotiator is unavailable"
+    }
+
+    [Test]
+    public static IEnumerator SaleCompletesAfterTheNegotiatorDiesAndTheirCorpseIsDestroyed()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.PlaceOnMap(steel, SteelToSell);
+        yield return scene.SellAndWaitForLanding(steel, SteelToSell);
+
+        var negotiator = scene.SpawnPawn();
+        negotiator.Kill(null);
+        negotiator.Corpse.Destroy();
+        var agreement = scene.TradeAgreement!;
+        agreement.negotiator = negotiator;
+        yield return scene.WaitForQuestToEnd();
+
+        scene.ExpectSaleCompleted();
+    }
+
+    [Test]
+    public static IEnumerator LostGoodsAreSubstitutedWithoutANegotiator()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(steel, SteelToSell);
+        scene.PlaceOnMap(steel, SteelToSell, SpareSteelOffset);
+        yield return scene.SellAndWaitForLanding(steel, SteelToSell);
+
+        var agreement = scene.TradeAgreement!;
+        var negotiator = agreement.negotiator;
+        agreement.negotiator = new Pawn();
+        agreement.NegotiatorUnavailableLetterSent = true;
+        agreement.thingsSoldToTrader.First().thing.Destroy();
+        agreement.negotiator = negotiator;
+
+        Expect.IsFalse(agreement.RenegotiationRequired, "The spare stock didn't replace the loss");
+    }
+
+    [Test]
+    public static IEnumerator LostGoodsArentSubstitutedWithStockColonistsCantReach()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(steel, SteelToSell);
+        scene.PlaceOnMap(steel, SteelToSell, SpareSteelOffset);
+        yield return scene.SellAndWaitForLanding(steel, SteelToSell);
+
+        var agreement = scene.TradeAgreement!;
+        var sold = agreement.thingsSoldToTrader.First().thing;
+        foreach (var stack in SteelOnMap(scene).Where(stack => stack != sold))
+        {
+            scene.WallOff(stack);
+        }
+        sold.Destroy();
+
+        Expect.IsTrue(
+            agreement.RenegotiationRequired,
+            "Stock colonists can't reach replaced the loss"
         );
     }
 

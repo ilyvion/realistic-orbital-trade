@@ -85,7 +85,6 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
             [thing],
             _ => false,
             _ => true,
-            () => [],
             () => []
         )
             .Compute([new([required], [], [])])

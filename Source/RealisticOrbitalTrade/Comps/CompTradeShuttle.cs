@@ -115,7 +115,7 @@ internal class CompTradeShuttle : ThingComp
         {
             return;
         }
-        if (tradeAgreement is { RenegotiationRequired: true } or { NegotiatorAvailable: false })
+        if (tradeAgreement is { RenegotiationRequired: true })
         {
             DrawAttentionOverlay(AttentionOverlayMat);
         }
@@ -390,13 +390,12 @@ internal class CompTradeShuttle : ThingComp
         );
 
     /// <summary>
-    /// Whether a colony pawn able to load <paramref name="shuttle"/> can get to a thing. Claims
-    /// everything is reachable while no pawn is able to load anything at all, since the things
-    /// aren't what's in the way then.
+    /// Whether a colony pawn able to load <paramref name="shuttle"/>, or any shuttle if it hasn't
+    /// landed yet, can get to a thing. Claims everything is reachable while no pawn is able to load
+    /// anything at all, since the things aren't what's in the way then.
     /// </summary>
-    internal static Func<Thing, bool> ReachableByLoaders(Thing shuttle)
+    internal static Func<Thing, bool> ReachableByLoaders(Map map, Thing? shuttle)
     {
-        var map = shuttle.Map;
         List<Pawn> capable =
         [
             .. map
@@ -416,7 +415,7 @@ internal class CompTradeShuttle : ThingComp
         List<Pawn> loaders =
         [
             .. capable.Where(pawn =>
-                pawn.CanReach(shuttle, PathEndMode.Touch, pawn.NormalMaxDanger())
+                shuttle == null || pawn.CanReach(shuttle, PathEndMode.Touch, pawn.NormalMaxDanger())
             ),
         ];
         return thing =>
@@ -455,7 +454,9 @@ internal class CompTradeShuttle : ThingComp
         CalculateRemainingRequiredItems();
 
         tmpColonySendableItems.Clear();
-        tmpColonySendableItems.AddRange(tradeAgreement.ColonyThingsTraderWillingToBuy());
+        tmpColonySendableItems.AddRange(
+            TradeAgreement.SellableColonyItems(parent.Map, tradeAgreement.tradeShip)
+        );
 
         // Vanilla's TransporterUtility.ThingsBeingHauledTo only recognizes pawns running its own
         // JobDriver_HaulToTransporter - a pawn running this mod's own
@@ -568,36 +569,6 @@ internal class CompTradeShuttle : ThingComp
                 && !map.areaManager.Home[thing.Position]
                 && !thing.IsInAnyStorage()
                 && !thing.Position.Fogged(map)
-            )
-            {
-                into.Add(thing);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Fills <paramref name="into"/> with the spawned items on <paramref name="map"/> that are where
-    /// colonists load from but missing from <paramref name="colonyItems"/>, the negotiator's view
-    /// of what can be sold: the scan behind that list leaves out what the negotiator can't reach.
-    /// </summary>
-    internal static void CollectItemsOutOfReach(
-        Map map,
-        Pawn negotiator,
-        IEnumerable<Thing> colonyItems,
-        List<Thing> into
-    )
-    {
-        into.Clear();
-        var colony = colonyItems.ToHashSet();
-        foreach (var thing in map.listerThings.ThingsInGroup(ThingRequestGroup.HaulableEver))
-        {
-            if (
-                thing.Spawned
-                && thing.def.category == ThingCategory.Item
-                && !colony.Contains(thing)
-                && (map.areaManager.Home[thing.Position] || thing.IsInAnyStorage())
-                && !thing.Position.Fogged(map)
-                && TradeUtility.PlayerSellableNow(thing, negotiator)
             )
             {
                 into.Add(thing);
