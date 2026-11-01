@@ -4,6 +4,7 @@ internal enum RequiredItemShortfallReason
 {
     Forbidden,
     OutsideHome,
+    OutOfReach,
     ConditionChanged,
     NotFound,
 }
@@ -36,4 +37,210 @@ internal sealed class RequiredItemShortfall(
     /// </summary>
     internal bool AppliesTo(Thing thing) =>
         matchesByDefOnly ? thing.def == Item.def : Item.MatchesIgnoringHitPoints(thing);
+}
+
+/// <summary>What one to-trader shuttle still needs, and what's on its way to it.</summary>
+internal sealed class ShuttleCargoNeed(
+    IEnumerable<ThingDefCountWithRequirements> remainingSpecificItems,
+    IEnumerable<ThingDefCount> remainingGenericItems,
+    IEnumerable<Thing> inFlightItems
+)
+{
+    internal IEnumerable<ThingDefCountWithRequirements> RemainingSpecificItems { get; } =
+        remainingSpecificItems;
+    internal IEnumerable<ThingDefCount> RemainingGenericItems { get; } = remainingGenericItems;
+    internal IEnumerable<Thing> InFlightItems { get; } = inFlightItems;
+}
+
+/// <summary>
+/// Works out what a trade's shuttles are owed that colonists can't haul, counting each unit of
+/// colony stock towards one requirement only.
+/// </summary>
+internal sealed class RequiredItemShortfallCalculator(
+    IEnumerable<Thing> colonyItems,
+    Func<Thing, bool> isForbidden,
+    Func<Thing, bool> isReachable,
+    Func<IReadOnlyList<Thing>> itemsOutsideHome,
+    Func<IReadOnlyList<Thing>> itemsOutOfReach
+)
+{
+    private sealed class Requirement(
+        int shuttle,
+        int needed,
+        Func<Thing, bool> matches,
+        Func<Thing, bool> matchesOtherCondition,
+        Func<int, ThingDefCountWithRequirements> itemWithCount,
+        bool matchesByDefOnly
+    )
+    {
+        internal int Shuttle { get; } = shuttle;
+        internal int Needed { get; set; } = needed;
+        internal Func<Thing, bool> Matches { get; } = matches;
+        internal Func<Thing, bool> MatchesOtherCondition { get; } = matchesOtherCondition;
+        internal Func<int, ThingDefCountWithRequirements> ItemWithCount { get; } = itemWithCount;
+        internal bool MatchesByDefOnly { get; } = matchesByDefOnly;
+    }
+
+    private readonly List<Thing> colony = [.. colonyItems];
+    private readonly Dictionary<Thing, int> unclaimed = [];
+    private readonly Dictionary<Thing, bool> reachable = [];
+
+    private bool IsReachable(Thing thing)
+    {
+        if (!reachable.TryGetValue(thing, out var result))
+        {
+            result = isReachable(thing);
+            reachable[thing] = result;
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Each of <paramref name="shuttles"/>' shortfalls, in the same order. A requirement can
+    /// produce an entry for each reason part of it can't be hauled.
+    /// </summary>
+    internal List<List<RequiredItemShortfall>> Compute(IReadOnlyList<ShuttleCargoNeed> shuttles)
+    {
+        unclaimed.Clear();
+        foreach (var thing in colony)
+        {
+            unclaimed[thing] = thing.stackCount;
+        }
+
+        var requirements = BuildRequirements(shuttles);
+
+        // Everything colonists can haul is handed out first, so stock they can't haul only ever
+        // explains what's left over.
+        foreach (var requirement in requirements)
+        {
+            requirement.Needed -= Claim(
+                requirement.Matches,
+                requirement.Needed,
+                thing => !isForbidden(thing) && IsReachable(thing)
+            );
+        }
+
+        var shortfalls = shuttles.Select(_ => new List<RequiredItemShortfall>()).ToList();
+        foreach (var requirement in requirements.Where(r => r.Needed > 0))
+        {
+            var into = shortfalls[requirement.Shuttle];
+            AddClaimed(into, requirement, RequiredItemShortfallReason.Forbidden, isForbidden);
+            AddClaimed(into, requirement, RequiredItemShortfallReason.OutOfReach, _ => true);
+            if (requirement.Needed > 0)
+            {
+                into.Add(
+                    new(
+                        requirement.ItemWithCount(requirement.Needed),
+                        ReasonForStockNotInColony(requirement),
+                        requirement.MatchesByDefOnly
+                    )
+                );
+            }
+        }
+        return shortfalls;
+    }
+
+    private static List<Requirement> BuildRequirements(IReadOnlyList<ShuttleCargoNeed> shuttles)
+    {
+        List<Requirement> requirements = [];
+        for (var shuttle = 0; shuttle < shuttles.Count; shuttle++)
+        {
+            var need = shuttles[shuttle];
+            Dictionary<Thing, int> inFlight = [];
+            foreach (var thing in need.InFlightItems)
+            {
+                inFlight[thing] = thing.stackCount;
+            }
+
+            int notYetInFlight(int needed, Func<Thing, bool> matches)
+            {
+                foreach (var thing in inFlight.Keys.Where(matches).ToList())
+                {
+                    var taken = Math.Min(needed, inFlight[thing]);
+                    inFlight[thing] -= taken;
+                    needed -= taken;
+                }
+                return needed;
+            }
+
+            foreach (var item in need.RemainingSpecificItems.Where(i => i.count > 0))
+            {
+                requirements.Add(
+                    new(
+                        shuttle,
+                        notYetInFlight(item.count, item.Matches),
+                        item.Matches,
+                        thing => item.healthAffectsPrice && item.MatchesIgnoringHitPoints(thing),
+                        item.WithCount,
+                        matchesByDefOnly: false
+                    )
+                );
+            }
+
+            foreach (var item in need.RemainingGenericItems.Where(i => i.Count > 0))
+            {
+                bool matches(Thing thing)
+                {
+                    return thing.def == item.ThingDef;
+                }
+
+                requirements.Add(
+                    new(
+                        shuttle,
+                        notYetInFlight(item.Count, matches),
+                        matches,
+                        _ => false,
+                        count => new() { def = item.ThingDef, count = count },
+                        matchesByDefOnly: true
+                    )
+                );
+            }
+        }
+        return requirements;
+    }
+
+    private int Claim(Func<Thing, bool> matches, int count, Func<Thing, bool> isEligible)
+    {
+        var claimed = 0;
+        foreach (var thing in colony)
+        {
+            if (claimed >= count)
+            {
+                break;
+            }
+            if (unclaimed[thing] <= 0 || !matches(thing) || !isEligible(thing))
+            {
+                continue;
+            }
+            var taken = Math.Min(count - claimed, unclaimed[thing]);
+            unclaimed[thing] -= taken;
+            claimed += taken;
+        }
+        return claimed;
+    }
+
+    private void AddClaimed(
+        List<RequiredItemShortfall> into,
+        Requirement requirement,
+        RequiredItemShortfallReason reason,
+        Func<Thing, bool> isEligible
+    )
+    {
+        var claimed = Claim(requirement.Matches, requirement.Needed, isEligible);
+        if (claimed > 0)
+        {
+            requirement.Needed -= claimed;
+            into.Add(new(requirement.ItemWithCount(claimed), reason, requirement.MatchesByDefOnly));
+        }
+    }
+
+    private RequiredItemShortfallReason ReasonForStockNotInColony(Requirement requirement) =>
+        itemsOutsideHome().Any(requirement.Matches) ? RequiredItemShortfallReason.OutsideHome
+        : itemsOutOfReach().Any(requirement.Matches) ? RequiredItemShortfallReason.OutOfReach
+        : colony
+            .Concat(itemsOutsideHome())
+            .Concat(itemsOutOfReach())
+            .Any(requirement.MatchesOtherCondition)
+            ? RequiredItemShortfallReason.ConditionChanged
+        : RequiredItemShortfallReason.NotFound;
 }

@@ -5,8 +5,7 @@ namespace RealisticOrbitalTrade.Tests;
 
 // Coverage for CompTradeShuttle.CalculateRemainingGenericItems, which reimplements vanilla
 // CompShuttle.CheckAutoload's own local tmpRequiredItems reduction (not exposed for reuse) so
-// AnyGenericRequiredItemMissing can be checked against what's still actually owed, not the full
-// original requirement.
+// shortfalls can be worked out from what's still actually owed, not the full original requirement.
 [TestFixture(TestType.MainMenu)]
 internal sealed class CalculateRemainingGenericItemsTests
 {

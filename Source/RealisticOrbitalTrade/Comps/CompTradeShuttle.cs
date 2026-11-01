@@ -8,7 +8,7 @@ namespace RealisticOrbitalTrade.Comps;
 [StaticConstructorOnStartup]
 internal class CompTradeShuttle : ThingComp
 {
-    private static readonly Material RenegotiationRequiredOverlayMat = MaterialPool.MatFrom(
+    private static readonly Material AttentionOverlayMat = MaterialPool.MatFrom(
         "UI/Overlays/ROT_TradeAttention",
         ShaderDatabase.MetaOverlay
     );
@@ -35,28 +35,14 @@ internal class CompTradeShuttle : ThingComp
     internal TradeAgreement? tradeAgreement;
     internal List<ThingDefCountWithRequirements> requiredSpecificItems = [];
 
-    // Recomputed each time CheckAutoload runs (whenever loading is actively in progress), rather
-    // than tracked as saved state - a stale value left over from before a save/load is corrected
-    // within a few seconds by the next tick, same as everything else CheckAutoload derives.
-    internal bool missingRequiredItems;
-
-    // Same recomputation caveat as missingRequiredItems. True when a requirement's remaining
-    // colony stock (excluding anything already split off and in flight to this transporter, which
-    // keeps being delivered regardless of forbidding - see JobDriver_HaulMultipleToTransporter's
-    // ignoreForbidden) is only enough to cover it once forbidden items are counted in - i.e. the
-    // player has enough of the item, but has forbidden so much of it that colonists won't actually
-    // haul what's left. Distinct from missingRequiredItems, which fires when the item can't be
-    // found at all regardless of forbidden status.
-    internal bool requiredItemsForbidden;
-
-    // Same recomputation caveat as missingRequiredItems. True when a requirement is short of what
-    // colonists can haul, but matching items lie on the map outside the home area and outside any
-    // storage - the shuttle loading jobs only look inside those.
-    internal bool requiredItemsOutsideHome;
-
-    // Same recomputation caveat as missingRequiredItems. What this shuttle is still owed that
-    // colonists can't currently haul, item by item.
+    // What this shuttle is still owed that colonists can't currently haul, item by item. Recomputed
+    // each time CheckAutoload runs (whenever loading is actively in progress), rather than tracked
+    // as saved state - a stale value left over from before a save/load is corrected within a few
+    // seconds by the next tick, same as everything else CheckAutoload derives.
     internal readonly List<RequiredItemShortfall> requiredItemShortfalls = [];
+
+    private bool HasShortfall(params RequiredItemShortfallReason[] reasons) =>
+        requiredItemShortfalls.Any(shortfall => reasons.Contains(shortfall.Reason));
 
     internal Action<int>? extendDepartureTimeAction;
     internal int timesBoughtMoreTime;
@@ -129,19 +115,19 @@ internal class CompTradeShuttle : ThingComp
         {
             return;
         }
-        if (tradeAgreement is { RenegotiationRequired: true })
+        if (tradeAgreement is { RenegotiationRequired: true } or { NegotiatorAvailable: false })
         {
-            DrawAttentionOverlay(RenegotiationRequiredOverlayMat);
+            DrawAttentionOverlay(AttentionOverlayMat);
         }
-        else if (requiredItemsForbidden)
+        else if (HasShortfall(RequiredItemShortfallReason.Forbidden))
         {
             DrawAttentionOverlay(TradeForbiddenOverlayMat);
         }
-        else if (requiredItemsOutsideHome)
+        else if (HasShortfall(RequiredItemShortfallReason.OutsideHome))
         {
             DrawAttentionOverlay(OutsideHomeOverlayMat);
         }
-        else if (missingRequiredItems)
+        else if (requiredItemShortfalls.Count > 0)
         {
             DrawAttentionOverlay(MissingRequiredItemsOverlayMat);
         }
@@ -219,7 +205,7 @@ internal class CompTradeShuttle : ThingComp
                 "RealisticOrbitalTrade.RenegotiationRequiredInspectString".Translate()
             );
         }
-        else if (requiredItemsForbidden)
+        else if (HasShortfall(RequiredItemShortfallReason.Forbidden))
         {
 #if v1_6_OR_GREATER
             _ =
@@ -228,7 +214,7 @@ internal class CompTradeShuttle : ThingComp
                 "RealisticOrbitalTrade.RequiredItemsForbiddenInspectString".Translate()
             );
         }
-        else if (requiredItemsOutsideHome)
+        else if (HasShortfall(RequiredItemShortfallReason.OutsideHome))
         {
 #if v1_6_OR_GREATER
             _ =
@@ -237,7 +223,16 @@ internal class CompTradeShuttle : ThingComp
                 "RealisticOrbitalTrade.RequiredItemsOutsideHomeInspectString".Translate()
             );
         }
-        else if (missingRequiredItems && tradeAgreement is not { NegotiatorAvailable: false })
+        else if (HasShortfall(RequiredItemShortfallReason.OutOfReach))
+        {
+#if v1_6_OR_GREATER
+            _ =
+#endif
+            stringBuilder.AppendInNewLine(
+                "RealisticOrbitalTrade.RequiredItemsOutOfReachInspectString".Translate()
+            );
+        }
+        else if (requiredItemShortfalls.Count > 0)
         {
 #if v1_6_OR_GREATER
             _ =
@@ -383,10 +378,54 @@ internal class CompTradeShuttle : ThingComp
     private static readonly List<Thing> tmpAllSendableItems = [];
     private static readonly List<Thing> tmpColonySendableItems = [];
     private static readonly List<Thing> tmpCarriedSendableItems = [];
-    private static readonly List<ThingDefCount> tmpRequiredGenericItems = [];
-    private static readonly List<Thing> tmpItemsOutsideHome = [];
 
-    private static bool IsForbiddenToPlayer(Thing thing) => thing.IsForbidden(Faction.OfPlayer);
+    internal static bool IsForbiddenToPlayer(Thing thing) => thing.IsForbidden(Faction.OfPlayer);
+
+    /// <summary>What this shuttle still needs and what's on its way to it.</summary>
+    internal ShuttleCargoNeed CargoNeed(Map map) =>
+        new(
+            ComputeRemaining(requiredSpecificItems, Transporter.innerContainer),
+            CalculateRemainingGenericItems(Shuttle.requiredItems, Transporter.innerContainer),
+            Utils.ThingsCarriedTowardTransporter(Transporter, map)
+        );
+
+    /// <summary>
+    /// Whether a colony pawn able to load <paramref name="shuttle"/> can get to a thing. Claims
+    /// everything is reachable while no pawn is able to load anything at all, since the things
+    /// aren't what's in the way then.
+    /// </summary>
+    internal static Func<Thing, bool> ReachableByLoaders(Thing shuttle)
+    {
+        var map = shuttle.Map;
+        List<Pawn> capable =
+        [
+            .. map
+                .mapPawns.SpawnedPawnsInFaction(Faction.OfPlayer)
+                .Where(pawn =>
+                    pawn.workSettings is { EverWork: true }
+                    && !pawn.Downed
+                    && !pawn.WorkTypeIsDisabled(WorkTypeDefOf.Hauling)
+                    && pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation)
+                ),
+        ];
+        if (capable.Count == 0)
+        {
+            return _ => true;
+        }
+
+        List<Pawn> loaders =
+        [
+            .. capable.Where(pawn =>
+                pawn.CanReach(shuttle, PathEndMode.Touch, pawn.NormalMaxDanger())
+            ),
+        ];
+        return thing =>
+        {
+            var target = thing.SpawnedParentOrMe;
+            return target != null
+                && loaders.Any(pawn => pawn.CanReach(target, PathEndMode.Touch, Danger.Deadly));
+        };
+    }
 
     internal void CheckAutoload()
     {
@@ -438,6 +477,8 @@ internal class CompTradeShuttle : ThingComp
         tmpAllSendableItems.AddRange(tmpColonySendableItems);
         tmpAllSendableItems.AddRange(tmpCarriedSendableItems);
 
+        tradeAgreement.UpdateRequiredItemShortfalls(parent, tmpColonySendableItems);
+
         // What's already been split off and promised to this transporter by an in-flight haul
         // - excluding: null since
         // nothing here should be excluded from this global tally, unlike the hauling job's own
@@ -451,66 +492,6 @@ internal class CompTradeShuttle : ThingComp
             Transporter,
             excluding: null!
         );
-
-        // A requirement not fully covered by tmpAllSendableItems (colony stock plus everything
-        // already en route to this transporter - the same two sources renegotiation-triggering
-        // item loss and the loading below already treat as the full picture of what's available)
-        // means the shortfall genuinely can't be found anywhere right now (consumed, worn, hidden
-        // away, etc.), as opposed to merely not yet picked up for hauling.
-        //
-        // requiredSpecificItems only covers this mod's own per-instance-tracked requirements
-        // (genepacks/xenogerms via requiredThing, apparel via quality+hitpoints) - Shuttle's own
-        // plain ThingDef-counted requiredItems (e.g. wood, steel, meals) is vanilla's own list and
-        // needs the same "can it be found anywhere" check, or a shortfall in it never gets flagged.
-        tmpRequiredGenericItems.Clear();
-        tmpRequiredGenericItems.AddRange(
-            CalculateRemainingGenericItems(Shuttle.requiredItems, Transporter.innerContainer)
-        );
-        missingRequiredItems =
-            AnyRequiredItemMissing(tmpRequiredSpecificItems, tmpAllSendableItems)
-            || AnyGenericRequiredItemMissing(tmpRequiredGenericItems, tmpAllSendableItems);
-        requiredItemsForbidden =
-            AnyRequiredItemForbidden(
-                tmpRequiredSpecificItems,
-                tmpColonySendableItems,
-                tmpCarriedSendableItems,
-                IsForbiddenToPlayer
-            )
-            || AnyGenericRequiredItemForbidden(
-                tmpRequiredGenericItems,
-                tmpColonySendableItems,
-                tmpCarriedSendableItems,
-                IsForbiddenToPlayer
-            );
-
-        requiredItemsOutsideHome = false;
-        tmpItemsOutsideHome.Clear();
-        if (missingRequiredItems)
-        {
-            CollectItemsOutsideHome(parent.Map, tmpItemsOutsideHome);
-            requiredItemsOutsideHome = AnyRequiredItemOutsideHome(
-                tmpRequiredSpecificItems,
-                tmpRequiredGenericItems,
-                tmpAllSendableItems,
-                tmpItemsOutsideHome
-            );
-        }
-
-        requiredItemShortfalls.Clear();
-        // Without a negotiator there's no list of sendable items to compare against.
-        if (tradeAgreement.NegotiatorAvailable)
-        {
-            requiredItemShortfalls.AddRange(
-                ComputeShortfalls(
-                    tmpRequiredSpecificItems,
-                    tmpRequiredGenericItems,
-                    tmpColonySendableItems,
-                    tmpCarriedSendableItems,
-                    tmpItemsOutsideHome,
-                    IsForbiddenToPlayer
-                )
-            );
-        }
 
         foreach (var requiredItem in tmpRequiredSpecificItems)
         {
@@ -567,131 +548,6 @@ internal class CompTradeShuttle : ThingComp
     }
 
     /// <summary>
-    /// What's still owed that colonists can't haul, item by item. A requirement can produce two
-    /// entries: its forbidden part and the part that can't be found at all.
-    /// <paramref name="isForbidden"/> is injected so this can be unit tested without a live map.
-    /// </summary>
-    internal static List<RequiredItemShortfall> ComputeShortfalls(
-        IEnumerable<ThingDefCountWithRequirements> remainingSpecificItems,
-        IEnumerable<ThingDefCount> remainingGenericItems,
-        IEnumerable<Thing> colonyItems,
-        IEnumerable<Thing> inFlightItems,
-        IEnumerable<Thing> itemsOutsideHome,
-        Func<Thing, bool> isForbidden
-    )
-    {
-        var colony = colonyItems.ToList();
-        var inFlight = inFlightItems.ToList();
-        var outsideHome = itemsOutsideHome.ToList();
-        List<RequiredItemShortfall> shortfalls = [];
-
-        void AddShortfalls(
-            int needed,
-            Func<Thing, bool> matches,
-            Func<Thing, bool> matchesOtherCondition,
-            Func<int, ThingDefCountWithRequirements> itemWithCount,
-            bool matchesByDefOnly
-        )
-        {
-            var stillNeeded = needed - inFlight.Where(matches).Sum(t => t.stackCount);
-            if (stillNeeded <= 0)
-            {
-                return;
-            }
-
-            var colonyMatches = colony.Where(matches).ToList();
-            var total = colonyMatches.Sum(t => t.stackCount);
-            var available = colonyMatches.Where(t => !isForbidden(t)).Sum(t => t.stackCount);
-
-            var forbidden = Math.Min(stillNeeded, total) - available;
-            if (forbidden > 0)
-            {
-                shortfalls.Add(
-                    new(
-                        itemWithCount(forbidden),
-                        RequiredItemShortfallReason.Forbidden,
-                        matchesByDefOnly
-                    )
-                );
-            }
-
-            var notFound = stillNeeded - total;
-            if (notFound > 0)
-            {
-                var reason =
-                    outsideHome.Any(matches) ? RequiredItemShortfallReason.OutsideHome
-                    : colony.Concat(outsideHome).Any(matchesOtherCondition)
-                        ? RequiredItemShortfallReason.ConditionChanged
-                    : RequiredItemShortfallReason.NotFound;
-                shortfalls.Add(new(itemWithCount(notFound), reason, matchesByDefOnly));
-            }
-        }
-
-        foreach (var item in remainingSpecificItems)
-        {
-            if (item.count > 0)
-            {
-                AddShortfalls(
-                    item.count,
-                    item.Matches,
-                    thing => item.healthAffectsPrice && item.MatchesIgnoringHitPoints(thing),
-                    item.WithCount,
-                    matchesByDefOnly: false
-                );
-            }
-        }
-
-        foreach (var item in remainingGenericItems)
-        {
-            if (item.Count > 0)
-            {
-                AddShortfalls(
-                    item.Count,
-                    thing => thing.def == item.ThingDef,
-                    _ => false,
-                    count => new() { def = item.ThingDef, count = count },
-                    matchesByDefOnly: true
-                );
-            }
-        }
-
-        return shortfalls;
-    }
-
-    /// <summary>
-    /// Whether any of <paramref name="remainingRequiredItems"/> (already reduced to what's still
-    /// owed) needs more than <paramref name="sendableItems"/> can cover in total - i.e. the
-    /// shortfall can't be found anywhere the game currently knows to look.
-    /// </summary>
-    internal static bool AnyRequiredItemMissing(
-        IEnumerable<ThingDefCountWithRequirements> remainingRequiredItems,
-        IEnumerable<Thing> sendableItems
-    )
-    {
-        foreach (var requiredItem in remainingRequiredItems)
-        {
-            if (requiredItem.count <= 0)
-            {
-                continue;
-            }
-
-            var numberOfMatches = 0;
-            foreach (var sendableItem in sendableItems)
-            {
-                if (requiredItem.Matches(sendableItem))
-                {
-                    numberOfMatches += sendableItem.stackCount;
-                }
-            }
-            if (numberOfMatches < requiredItem.count)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// <summary>
     /// Fills <paramref name="into"/> with the spawned items on <paramref name="map"/> that the
     /// shuttle loading jobs ignore for lying outside the home area and outside any storage. Empty
     /// on maps that aren't a player home, where loading isn't restricted to the home area.
@@ -720,197 +576,33 @@ internal class CompTradeShuttle : ThingComp
     }
 
     /// <summary>
-    /// Whether any of the remaining requirements is short of what <paramref name="sendableItems"/>
-    /// covers while <paramref name="itemsOutsideHome"/> holds matching stock - the shortfall is
-    /// sitting where colonists won't look for it.
+    /// Fills <paramref name="into"/> with the spawned items on <paramref name="map"/> that are where
+    /// colonists load from but missing from <paramref name="colonyItems"/>, the negotiator's view
+    /// of what can be sold: the scan behind that list leaves out what the negotiator can't reach.
     /// </summary>
-    internal static bool AnyRequiredItemOutsideHome(
-        IEnumerable<ThingDefCountWithRequirements> remainingSpecificItems,
-        IEnumerable<ThingDefCount> remainingGenericItems,
-        IEnumerable<Thing> sendableItems,
-        IEnumerable<Thing> itemsOutsideHome
+    internal static void CollectItemsOutOfReach(
+        Map map,
+        Pawn negotiator,
+        IEnumerable<Thing> colonyItems,
+        List<Thing> into
     )
     {
-        var sendable = sendableItems.ToList();
-        var outsideHome = itemsOutsideHome.ToList();
-        foreach (var requiredItem in remainingSpecificItems)
+        into.Clear();
+        var colony = colonyItems.ToHashSet();
+        foreach (var thing in map.listerThings.ThingsInGroup(ThingRequestGroup.HaulableEver))
         {
             if (
-                requiredItem.count > 0
-                && sendable.Where(requiredItem.Matches).Sum(t => t.stackCount) < requiredItem.count
-                && outsideHome.Any(requiredItem.Matches)
+                thing.Spawned
+                && thing.def.category == ThingCategory.Item
+                && !colony.Contains(thing)
+                && (map.areaManager.Home[thing.Position] || thing.IsInAnyStorage())
+                && !thing.Position.Fogged(map)
+                && TradeUtility.PlayerSellableNow(thing, negotiator)
             )
             {
-                return true;
+                into.Add(thing);
             }
         }
-
-        foreach (var requiredItem in remainingGenericItems)
-        {
-            if (
-                requiredItem.Count > 0
-                && sendable.Where(t => t.def == requiredItem.ThingDef).Sum(t => t.stackCount)
-                    < requiredItem.Count
-                && outsideHome.Any(t => t.def == requiredItem.ThingDef)
-            )
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// <summary>
-    /// Same check as <see cref="AnyRequiredItemMissing"/>, for the plain ThingDef-counted
-    /// requirements vanilla's own <c>CompShuttle.requiredItems</c> tracks (wood, steel, meals,
-    /// etc.), matched by def alone rather than <see cref="ThingDefCountWithRequirements.Matches"/>.
-    /// </summary>
-    internal static bool AnyGenericRequiredItemMissing(
-        IEnumerable<ThingDefCount> remainingRequiredItems,
-        IEnumerable<Thing> sendableItems
-    )
-    {
-        foreach (var requiredItem in remainingRequiredItems)
-        {
-            if (requiredItem.Count <= 0)
-            {
-                continue;
-            }
-
-            var numberOfMatches = 0;
-            foreach (var sendableItem in sendableItems)
-            {
-                if (sendableItem.def == requiredItem.ThingDef)
-                {
-                    numberOfMatches += sendableItem.stackCount;
-                }
-            }
-            if (numberOfMatches < requiredItem.Count)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// <summary>
-    /// Whether any of <paramref name="remainingRequiredItems"/> has enough matching stock across
-    /// <paramref name="colonyItems"/> plus <paramref name="inFlightItems"/> to cover it in total,
-    /// but not enough once forbidden items in <paramref name="colonyItems"/> are excluded -
-    /// i.e. the item exists in sufficient quantity, but too much of what's left on the map is
-    /// forbidden for a colonist to ever pick up. <paramref name="inFlightItems"/> (already split
-    /// off and physically being hauled toward the transporter) always counts toward the
-    /// requirement regardless of forbidden status, since <see
-    /// cref="JobDriver_HaulMultipleToTransporter"/> hauls with <c>job.ignoreForbidden</c> set and
-    /// keeps delivering it even if it's forbidden after being picked up. <paramref name="isForbidden"/> is injected (rather than calling <c>Thing.IsForbidden</c>
-    /// directly) so this can be unit tested without a live map.
-    /// </summary>
-    internal static bool AnyRequiredItemForbidden(
-        IEnumerable<ThingDefCountWithRequirements> remainingRequiredItems,
-        IEnumerable<Thing> colonyItems,
-        IEnumerable<Thing> inFlightItems,
-        Func<Thing, bool> isForbidden
-    )
-    {
-        foreach (var requiredItem in remainingRequiredItems)
-        {
-            if (requiredItem.count <= 0)
-            {
-                continue;
-            }
-
-            var inFlightMatches = 0;
-            foreach (var inFlightItem in inFlightItems)
-            {
-                if (requiredItem.Matches(inFlightItem))
-                {
-                    inFlightMatches += inFlightItem.stackCount;
-                }
-            }
-
-            var stillNeeded = requiredItem.count - inFlightMatches;
-            if (stillNeeded <= 0)
-            {
-                continue;
-            }
-
-            var totalColonyMatches = 0;
-            var availableColonyMatches = 0;
-            foreach (var colonyItem in colonyItems)
-            {
-                if (!requiredItem.Matches(colonyItem))
-                {
-                    continue;
-                }
-                totalColonyMatches += colonyItem.stackCount;
-                if (!isForbidden(colonyItem))
-                {
-                    availableColonyMatches += colonyItem.stackCount;
-                }
-            }
-
-            if (totalColonyMatches >= stillNeeded && availableColonyMatches < stillNeeded)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// <summary>
-    /// Same check as <see cref="AnyRequiredItemForbidden"/>, for the plain ThingDef-counted
-    /// requirements vanilla's own <c>CompShuttle.requiredItems</c> tracks, matched by def alone.
-    /// </summary>
-    internal static bool AnyGenericRequiredItemForbidden(
-        IEnumerable<ThingDefCount> remainingRequiredItems,
-        IEnumerable<Thing> colonyItems,
-        IEnumerable<Thing> inFlightItems,
-        Func<Thing, bool> isForbidden
-    )
-    {
-        foreach (var requiredItem in remainingRequiredItems)
-        {
-            if (requiredItem.Count <= 0)
-            {
-                continue;
-            }
-
-            var inFlightMatches = 0;
-            foreach (var inFlightItem in inFlightItems)
-            {
-                if (inFlightItem.def == requiredItem.ThingDef)
-                {
-                    inFlightMatches += inFlightItem.stackCount;
-                }
-            }
-
-            var stillNeeded = requiredItem.Count - inFlightMatches;
-            if (stillNeeded <= 0)
-            {
-                continue;
-            }
-
-            var totalColonyMatches = 0;
-            var availableColonyMatches = 0;
-            foreach (var colonyItem in colonyItems)
-            {
-                if (colonyItem.def != requiredItem.ThingDef)
-                {
-                    continue;
-                }
-                totalColonyMatches += colonyItem.stackCount;
-                if (!isForbidden(colonyItem))
-                {
-                    availableColonyMatches += colonyItem.stackCount;
-                }
-            }
-
-            if (totalColonyMatches >= stillNeeded && availableColonyMatches < stillNeeded)
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
     /// <summary>

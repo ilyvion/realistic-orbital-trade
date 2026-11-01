@@ -262,6 +262,35 @@ internal sealed class TradeScene : IDisposable
         }
     }
 
+    // Walls in every stack of the def on the map, leaving a forbidden door in the ring if asked for
+    // one: colonists can't pass it, but it doesn't count against what the negotiator can reach.
+    internal void WallOffStacksOf(ThingDef def, bool withForbiddenDoor)
+    {
+        foreach (var stack in Map.listerThings.ThingsOfDef(def).ToList())
+        {
+            var addDoor = withForbiddenDoor;
+            foreach (var cell in GenAdj.CellsAdjacent8Way(stack))
+            {
+                var isDoor = addDoor && GenAdj.CellsAdjacentCardinal(stack).Contains(cell);
+                addDoor &= !isDoor;
+                var building = GenSpawn.Spawn(
+                    ThingMaker.MakeThing(
+                        isDoor ? RimWorld.ThingDefOf.Door : RimWorld.ThingDefOf.Wall,
+                        RimWorld.ThingDefOf.Steel
+                    ),
+                    cell,
+                    Map
+                );
+                building.SetFaction(Faction.OfPlayer);
+                if (isDoor)
+                {
+                    building.SetForbidden(true, warnOnFail: false);
+                }
+                spawned.Add(building);
+            }
+        }
+    }
+
     internal int CountOnMap(ThingDef def) =>
         Map.listerThings.ThingsOfDef(def).Sum(t => t.stackCount);
 

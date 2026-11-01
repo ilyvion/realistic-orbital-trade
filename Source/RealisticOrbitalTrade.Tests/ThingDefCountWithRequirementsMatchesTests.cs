@@ -81,8 +81,15 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         var required = HealthTrackedRequirement(def, thing);
         thing.HitPoints = 1;
 
-        var shortfall = CompTradeShuttle
-            .ComputeShortfalls([required], [], [thing], [], [], _ => false)
+        var shortfall = new RequiredItemShortfallCalculator(
+            [thing],
+            _ => false,
+            _ => true,
+            () => [],
+            () => []
+        )
+            .Compute([new([required], [], [])])
+            .Single()
             .Single();
 
         Expect.AreEqual(RequiredItemShortfallReason.ConditionChanged, shortfall.Reason);

@@ -61,15 +61,133 @@ internal sealed class MissingCargoEndToEndTests
         scene.PlaceOnMap(RimWorld.ThingDefOf.Steel, SteelToSell);
         yield return scene.SellAndWaitForLanding(RimWorld.ThingDefOf.Steel, SteelToSell);
 
-        foreach (var steel in SteelOnMap(scene))
+        var cells = SteelOnMap(scene).Select(steel => steel.Position).ToList();
+        foreach (var cell in cells)
         {
-            scene.Map.areaManager.Home[steel.Position] = false;
+            scene.Map.areaManager.Home[cell] = false;
         }
         yield return scene.TickFor(AutoloadCheckTicks);
 
         Expect.AreEqual(
             RequiredItemShortfallReason.OutsideHome,
             FirstShuttle(scene).requiredItemShortfalls.Single().Reason
+        );
+
+        foreach (var cell in cells)
+        {
+            scene.Map.areaManager.Home[cell] = true;
+        }
+    }
+
+    [Test]
+    public static IEnumerator GoodsBehindAForbiddenDoorAreReportedAsOutOfReach()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(RimWorld.ThingDefOf.Steel, SteelToSell);
+        yield return scene.SellAndWaitForLanding(RimWorld.ThingDefOf.Steel, SteelToSell);
+
+        scene.WallOffStacksOf(RimWorld.ThingDefOf.Steel, withForbiddenDoor: true);
+        yield return scene.TickFor(AutoloadCheckTicks);
+
+        var comp = FirstShuttle(scene);
+        var shortfall = comp.requiredItemShortfalls.Single();
+        Expect.AreEqual(RequiredItemShortfallReason.OutOfReach, shortfall.Reason);
+        Expect.AreEqual(SteelToSell, shortfall.Item.count);
+        Expect.IsTrue(
+            comp.CompInspectStringExtra()!
+                .Contains(
+                    "RealisticOrbitalTrade.RequiredItemsOutOfReachInspectString".Translate(),
+                    StringComparison.Ordinal
+                ),
+            "The inspect string doesn't say the goods are out of reach"
+        );
+    }
+
+    [Test]
+    public static IEnumerator WalledOffGoodsAreReportedAsOutOfReach()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(RimWorld.ThingDefOf.Steel, SteelToSell);
+        yield return scene.SellAndWaitForLanding(RimWorld.ThingDefOf.Steel, SteelToSell);
+
+        scene.WallOffStacksOf(RimWorld.ThingDefOf.Steel, withForbiddenDoor: false);
+        yield return scene.TickFor(AutoloadCheckTicks);
+
+        Expect.AreEqual(
+            RequiredItemShortfallReason.OutOfReach,
+            FirstShuttle(scene).requiredItemShortfalls.Single().Reason
+        );
+    }
+
+    [Test]
+    public static IEnumerator NoGoodsAreReportedMissingWhileTheNegotiatorIsUnavailable()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellForbidAndWaitForCheck(scene);
+        var comp = FirstShuttle(scene);
+        Expect.IsNotEmpty(comp.requiredItemShortfalls);
+
+        foreach (var steel in SteelOnMap(scene))
+        {
+            scene.Map.areaManager.Home[steel.Position] = false;
+        }
+        var agreement = scene.TradeAgreement!;
+        var negotiator = agreement.negotiator;
+        agreement.negotiator = new Pawn();
+        agreement.NegotiatorUnavailableLetterSent = true;
+        yield return scene.TickFor(AutoloadCheckTicks);
+
+        var inspect = comp.CompInspectStringExtra()!;
+        agreement.negotiator = negotiator;
+        foreach (var steel in SteelOnMap(scene))
+        {
+            scene.Map.areaManager.Home[steel.Position] = true;
+        }
+
+        Expect.IsEmpty(comp.requiredItemShortfalls);
+        Expect.IsFalse(
+            inspect.Contains(
+                "RealisticOrbitalTrade.RequiredItemsOutsideHomeInspectString".Translate(),
+                StringComparison.Ordinal
+            ),
+            "The inspect string blames the home area while the negotiator is unavailable"
+        );
+        Expect.IsFalse(
+            inspect.Contains(
+                "RealisticOrbitalTrade.RequiredItemsMissingInspectString".Translate(),
+                StringComparison.Ordinal
+            ),
+            "The inspect string says goods are missing while the negotiator is unavailable"
+        );
+    }
+
+    [Test]
+    public static IEnumerator SplitSaleCountsForbiddenStockOnlyOnce()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.StopColonistsHauling();
+        scene.LimitShuttleCapacity(ShuttleCapacityKg);
+        scene.PlaceOnMap(steel, SteelForTwoShuttles);
+        yield return scene.SellAndWaitForLanding(steel, SteelForTwoShuttles);
+        var sale = scene.CurrentSale!;
+        Expect.GreaterThan(sale.ShuttleCount, 1, "The sale wasn't split");
+
+        var forbiddenStack = SteelOnMap(scene).OrderBy(stack => stack.stackCount).First();
+        forbiddenStack.SetForbidden(true, warnOnFail: false);
+        yield return scene.TickFor(AutoloadCheckTicks);
+
+        var shortfalls = sale
+            .Shuttles.SelectMany(ship =>
+                ship.shipThing.TryGetComp<CompTradeShuttle>().requiredItemShortfalls
+            )
+            .ToList();
+        Expect.AreEqual(forbiddenStack.stackCount, shortfalls.Sum(s => s.Item.count));
+        Expect.IsTrue(
+            shortfalls.All(s => s.Reason == RequiredItemShortfallReason.Forbidden),
+            "Forbidden stock was blamed on something else"
         );
     }
 

@@ -1583,6 +1583,61 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                 .FirstOrDefault(shortfall => tradeable.thingsColony.Any(shortfall.AppliesTo));
 
     /// <summary>
+    /// Works out what each to-trader shuttle can't get hauled to it, with
+    /// <paramref name="colonyItems"/> divided between them. Without a negotiator there's no list of
+    /// what's sellable to compare against, so nothing is reported.
+    /// </summary>
+    internal void UpdateRequiredItemShortfalls(Thing shuttle, IReadOnlyList<Thing> colonyItems)
+    {
+        var comps = ToTraderTradeShuttleComps.Where(comp => !comp.cancelled).ToList();
+        foreach (var comp in comps)
+        {
+            comp.requiredItemShortfalls.Clear();
+        }
+        if (!NegotiatorAvailable)
+        {
+            return;
+        }
+
+        var map = shuttle.Map;
+        List<Thing>? outsideHome = null;
+        List<Thing>? outOfReach = null;
+        var shortfalls = new RequiredItemShortfallCalculator(
+            colonyItems,
+            CompTradeShuttle.IsForbiddenToPlayer,
+            CompTradeShuttle.ReachableByLoaders(shuttle),
+            () =>
+            {
+                if (outsideHome == null)
+                {
+                    outsideHome = [];
+                    CompTradeShuttle.CollectItemsOutsideHome(map, outsideHome);
+                }
+                return outsideHome;
+            },
+            () =>
+            {
+                if (outOfReach == null)
+                {
+                    outOfReach = [];
+                    CompTradeShuttle.CollectItemsOutOfReach(
+                        map,
+                        negotiator,
+                        colonyItems,
+                        outOfReach
+                    );
+                }
+                return outOfReach;
+            }
+        ).Compute([.. comps.Select(comp => comp.CargoNeed(map))]);
+
+        for (var i = 0; i < comps.Count; i++)
+        {
+            comps[i].requiredItemShortfalls.AddRange(shortfalls[i]);
+        }
+    }
+
+    /// <summary>
     /// Sends every to-trader shuttle off with whatever it holds right now, as if that were all
     /// that was sold. The trader takes what's loaded, the colony keeps the rest, and the payment
     /// and bought goods arrive as agreed.
@@ -1610,9 +1665,6 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             {
                 comp.requiredSpecificItems.Clear();
                 comp.requiredItemShortfalls.Clear();
-                comp.missingRequiredItems = false;
-                comp.requiredItemsForbidden = false;
-                comp.requiredItemsOutsideHome = false;
             }
 
             if (ship.shipThing.Map is { } map)

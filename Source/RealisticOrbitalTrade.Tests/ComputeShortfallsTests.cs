@@ -3,7 +3,8 @@ using RealisticOrbitalTrade.Comps;
 
 namespace RealisticOrbitalTrade.Tests;
 
-// Each requirement colonists can't cover must be named with how much of it is short and why.
+// Each requirement colonists can't cover must be named with how much of it is short and why, with
+// each unit of colony stock counted towards one requirement only.
 [TestFixture(TestType.MainMenu)]
 internal sealed class ComputeShortfallsTests
 {
@@ -19,22 +20,63 @@ internal sealed class ComputeShortfallsTests
 
     private static ThingDef NewDef() => new() { defName = "TestThingDef" };
 
+    private static ShuttleCargoNeed Generic(
+        ThingDef def,
+        int required,
+        IEnumerable<Thing>? inFlight = null
+    ) => new([], [new(def, required)], inFlight ?? []);
+
+    private static ShuttleCargoNeed Specific(
+        ThingDef def,
+        int required,
+        IEnumerable<Thing>? inFlight = null
+    ) => new([new() { def = def, count = required }], [], inFlight ?? []);
+
+    private static List<List<RequiredItemShortfall>> Compute(
+        IReadOnlyList<ShuttleCargoNeed> shuttles,
+        IEnumerable<Thing>? colony = null,
+        IReadOnlyList<Thing>? outsideHome = null,
+        IReadOnlyList<Thing>? outOfReach = null,
+        Func<Thing, bool>? isForbidden = null,
+        Func<Thing, bool>? isReachable = null
+    ) =>
+        new RequiredItemShortfallCalculator(
+            colony ?? [],
+            isForbidden ?? (_ => false),
+            isReachable ?? (_ => true),
+            () => outsideHome ?? [],
+            () => outOfReach ?? []
+        ).Compute(shuttles);
+
     private static List<RequiredItemShortfall> ComputeGeneric(
         ThingDef def,
         int required,
         IEnumerable<Thing>? colony = null,
         IEnumerable<Thing>? inFlight = null,
-        IEnumerable<Thing>? outsideHome = null,
-        Func<Thing, bool>? isForbidden = null
+        IReadOnlyList<Thing>? outsideHome = null,
+        IReadOnlyList<Thing>? outOfReach = null,
+        Func<Thing, bool>? isForbidden = null,
+        Func<Thing, bool>? isReachable = null
     ) =>
-        CompTradeShuttle.ComputeShortfalls(
-            [],
-            [new(def, required)],
-            colony ?? [],
-            inFlight ?? [],
-            outsideHome ?? [],
-            isForbidden ?? (_ => false)
-        );
+        Compute(
+                [Generic(def, required, inFlight)],
+                colony,
+                outsideHome,
+                outOfReach,
+                isForbidden,
+                isReachable
+            )
+            .Single();
+
+    private static void ExpectShortfall(
+        RequiredItemShortfall shortfall,
+        RequiredItemShortfallReason reason,
+        int count
+    )
+    {
+        Expect.AreEqual(reason, shortfall.Reason);
+        Expect.AreEqual(count, shortfall.Item.count);
+    }
 
     [Test]
     public static void CoveredRequirementHasNoShortfall()
@@ -42,6 +84,23 @@ internal sealed class ComputeShortfallsTests
         var def = NewDef();
 
         Expect.IsEmpty(ComputeGeneric(def, 10, colony: [NewThing(def, 10)]));
+    }
+
+    [Test]
+    public static void RequirementCoveredAcrossSeveralStacksHasNoShortfall()
+    {
+        var def = NewDef();
+
+        Expect.IsEmpty(ComputeGeneric(def, 10, colony: [NewThing(def, 6), NewThing(def, 4)]));
+    }
+
+    [Test]
+    public static void AlreadyLoadedRequirementHasNoShortfall()
+    {
+        var def = NewDef();
+
+        Expect.IsEmpty(ComputeGeneric(def, 0));
+        Expect.IsEmpty(Compute([Specific(def, 0)]).Single());
     }
 
     [Test]
@@ -55,14 +114,40 @@ internal sealed class ComputeShortfallsTests
     }
 
     [Test]
+    public static void InFlightCargoReducesWhatColonyStockHasToCover()
+    {
+        var def = NewDef();
+        var forbidden = NewThing(def, 4);
+
+        Expect.IsEmpty(
+            ComputeGeneric(
+                def,
+                10,
+                colony: [NewThing(def, 4), forbidden],
+                inFlight: [NewThing(def, 6)],
+                isForbidden: thing => thing == forbidden
+            )
+        );
+    }
+
+    [Test]
     public static void ItemFoundNowhereIsReportedAsNotFoundWithTheMissingAmount()
     {
         var def = NewDef();
 
         var shortfall = ComputeGeneric(def, 10, colony: [NewThing(def, 4)]).Single();
 
-        Expect.AreEqual(RequiredItemShortfallReason.NotFound, shortfall.Reason);
-        Expect.AreEqual(6, shortfall.Item.count);
+        ExpectShortfall(shortfall, RequiredItemShortfallReason.NotFound, 6);
+    }
+
+    [Test]
+    public static void SpecificItemFoundNowhereIsReportedAsNotFound()
+    {
+        var def = NewDef();
+
+        var shortfall = Compute([Specific(def, 10)], [NewThing(def, 4)]).Single().Single();
+
+        ExpectShortfall(shortfall, RequiredItemShortfallReason.NotFound, 6);
     }
 
     [Test]
@@ -72,8 +157,17 @@ internal sealed class ComputeShortfallsTests
 
         var shortfall = ComputeGeneric(def, 10, outsideHome: [NewThing(def, 10)]).Single();
 
-        Expect.AreEqual(RequiredItemShortfallReason.OutsideHome, shortfall.Reason);
-        Expect.AreEqual(10, shortfall.Item.count);
+        ExpectShortfall(shortfall, RequiredItemShortfallReason.OutsideHome, 10);
+    }
+
+    [Test]
+    public static void CoveredRequirementIsFineWithMoreStockOutsideHome()
+    {
+        var def = NewDef();
+
+        Expect.IsEmpty(
+            ComputeGeneric(def, 10, colony: [NewThing(def, 10)], outsideHome: [NewThing(def, 5)])
+        );
     }
 
     [Test]
@@ -90,12 +184,11 @@ internal sealed class ComputeShortfallsTests
             )
             .Single();
 
-        Expect.AreEqual(RequiredItemShortfallReason.Forbidden, shortfall.Reason);
-        Expect.AreEqual(7, shortfall.Item.count);
+        ExpectShortfall(shortfall, RequiredItemShortfallReason.Forbidden, 7);
     }
 
     [Test]
-    public static void ForbiddenStockBeyondWhatIsNeededIsNotAShortfall()
+    public static void ForbiddenStockListedFirstIsLeftAloneWhenFreeStockCoversTheNeed()
     {
         var def = NewDef();
         var forbidden = NewThing(def, 50);
@@ -104,7 +197,7 @@ internal sealed class ComputeShortfallsTests
             ComputeGeneric(
                 def,
                 10,
-                colony: [NewThing(def, 10), forbidden],
+                colony: [forbidden, NewThing(def, 10)],
                 isForbidden: thing => thing == forbidden
             )
         );
@@ -124,10 +217,124 @@ internal sealed class ComputeShortfallsTests
         );
 
         Expect.AreEqual(2, shortfalls.Count);
-        Expect.AreEqual(RequiredItemShortfallReason.Forbidden, shortfalls[0].Reason);
-        Expect.AreEqual(3, shortfalls[0].Item.count);
-        Expect.AreEqual(RequiredItemShortfallReason.NotFound, shortfalls[1].Reason);
-        Expect.AreEqual(5, shortfalls[1].Item.count);
+        ExpectShortfall(shortfalls[0], RequiredItemShortfallReason.Forbidden, 3);
+        ExpectShortfall(shortfalls[1], RequiredItemShortfallReason.NotFound, 5);
+    }
+
+    [Test]
+    public static void StockLoadersCantReachIsReportedAsOutOfReach()
+    {
+        var def = NewDef();
+        var unreachable = NewThing(def, 7);
+
+        var shortfall = ComputeGeneric(
+                def,
+                10,
+                colony: [NewThing(def, 3), unreachable],
+                isReachable: thing => thing != unreachable
+            )
+            .Single();
+
+        ExpectShortfall(shortfall, RequiredItemShortfallReason.OutOfReach, 7);
+    }
+
+    [Test]
+    public static void UnreachableStockIsFineWhenReachableStockCoversTheNeed()
+    {
+        var def = NewDef();
+        var unreachable = NewThing(def, 7);
+
+        Expect.IsEmpty(
+            ComputeGeneric(
+                def,
+                10,
+                colony: [unreachable, NewThing(def, 10)],
+                isReachable: thing => thing != unreachable
+            )
+        );
+    }
+
+    [Test]
+    public static void ForbiddenAndUnreachableStockIsReportedAsForbidden()
+    {
+        var def = NewDef();
+
+        var shortfall = ComputeGeneric(
+                def,
+                10,
+                colony: [NewThing(def, 10)],
+                isForbidden: _ => true,
+                isReachable: _ => false
+            )
+            .Single();
+
+        ExpectShortfall(shortfall, RequiredItemShortfallReason.Forbidden, 10);
+    }
+
+    [Test]
+    public static void StockTheSellableScanLeftOutIsReportedAsOutOfReach()
+    {
+        var def = NewDef();
+
+        var shortfall = ComputeGeneric(def, 10, outOfReach: [NewThing(def, 10)]).Single();
+
+        ExpectShortfall(shortfall, RequiredItemShortfallReason.OutOfReach, 10);
+    }
+
+    [Test]
+    public static void ShortageSharedByTwoShuttlesIsReportedAsSoonAsItExists()
+    {
+        var def = NewDef();
+
+        var shortfalls = Compute([Generic(def, 60), Generic(def, 60)], [NewThing(def, 60)]);
+
+        Expect.IsEmpty(shortfalls[0]);
+        ExpectShortfall(shortfalls[1].Single(), RequiredItemShortfallReason.NotFound, 60);
+    }
+
+    [Test]
+    public static void ForbiddenStockIsOnlyCountedOnceAcrossShuttles()
+    {
+        var def = NewDef();
+
+        var shortfalls = Compute(
+            [Generic(def, 20), Generic(def, 20)],
+            [NewThing(def, 20)],
+            isForbidden: _ => true
+        );
+
+        ExpectShortfall(shortfalls[0].Single(), RequiredItemShortfallReason.Forbidden, 20);
+        ExpectShortfall(shortfalls[1].Single(), RequiredItemShortfallReason.NotFound, 20);
+    }
+
+    [Test]
+    public static void FreeStockIsHandedOutBeforeAnyShuttleIsToldItIsForbidden()
+    {
+        var def = NewDef();
+        var forbidden = NewThing(def, 60);
+
+        var shortfalls = Compute(
+            [Generic(def, 60), Generic(def, 60)],
+            [NewThing(def, 60), forbidden],
+            isForbidden: thing => thing == forbidden
+        );
+
+        Expect.IsEmpty(shortfalls[0]);
+        ExpectShortfall(shortfalls[1].Single(), RequiredItemShortfallReason.Forbidden, 60);
+    }
+
+    [Test]
+    public static void ShuttleInFlightCargoOnlyCountsForThatShuttle()
+    {
+        var def = NewDef();
+
+        var shortfalls = Compute([
+            Generic(def, 10),
+            Generic(def, 10, inFlight: [NewThing(def, 10)]),
+        ]);
+
+        ExpectShortfall(shortfalls[0].Single(), RequiredItemShortfallReason.NotFound, 10);
+        Expect.IsEmpty(shortfalls[1]);
     }
 
     [Test]
