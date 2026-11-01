@@ -38,6 +38,7 @@ internal sealed class TradeScene : IDisposable
     ];
     private readonly HashSet<Letter> lettersBefore = [.. Find.LetterStack.LettersListForReading];
     private readonly List<TradeShip> otherTraders = [];
+    private Map? otherMap;
     private int ticked;
 
     // The game draws from Rand every frame as well as every tick, and how many frames pass depends
@@ -169,6 +170,41 @@ internal sealed class TradeScene : IDisposable
         _ = GenSpawn.Spawn(pawn, cell, Map);
         spawned.Add(pawn);
         return pawn;
+    }
+
+    // Sends a colonist to an empty second map, removed with the rest of the scene.
+    internal void MoveToOtherMap(Pawn pawn)
+    {
+        otherMap ??= PocketMapUtility.GeneratePocketMap(
+            new IntVec3(30, 1, 30),
+            new MapGeneratorDef
+            {
+                defName = "ROT_TestOtherMap",
+                genSteps = [],
+                pocketMapProperties = new()
+                {
+                    biome = new BiomeDef
+                    {
+                        defName = "ROT_TestOtherMap",
+                        baseWeatherCommonalities =
+                        [
+                            new() { weather = WeatherDefOf.Clear, commonality = 1f },
+                        ],
+                    },
+                },
+            },
+            null,
+            Map
+        );
+        pawn.DeSpawn();
+        _ = GenSpawn.Spawn(pawn, otherMap.Center, otherMap);
+    }
+
+    internal void ReturnFromOtherMap(Pawn pawn)
+    {
+        pawn.DeSpawn();
+        var cell = CellFinder.RandomClosewalkCellNear(Map.Center + new IntVec3(3, 0, 3), Map, 8);
+        _ = GenSpawn.Spawn(pawn, cell, Map);
     }
 
     // Puts a powered colony building this far from the beacon, cleaned up with the rest of the
@@ -904,6 +940,7 @@ internal sealed class TradeScene : IDisposable
                 thing.Destroy();
             }
         }
+        PocketMapUtility.DestroyPocketMap(otherMap);
         // Destroying a shuttle or a pawn drops whatever it holds onto the map, so sweep until
         // nothing is left.
         var shuttleDef = TransportShipDefOf.Ship_Shuttle.shipThing;

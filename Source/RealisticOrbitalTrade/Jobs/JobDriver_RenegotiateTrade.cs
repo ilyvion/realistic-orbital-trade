@@ -15,6 +15,7 @@ internal class JobDriver_RenegotiateTrade : JobDriver
     protected override IEnumerable<Toil> MakeNewToils()
     {
         _ = this.FailOnDespawnedOrNull(TargetIndex.A);
+        _ = this.FailOn(() => TradeAgreement is { NegotiatorAvailable: false });
         yield return Toils_Goto.Goto(TargetIndex.A, PathEndMode.Touch);
 
         var renegotiateTrade = ToilMaker.MakeToil("MakeNewToils");

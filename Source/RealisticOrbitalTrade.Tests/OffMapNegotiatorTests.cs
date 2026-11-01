@@ -1,0 +1,145 @@
+using DevTools.Testing;
+using RealisticOrbitalTrade.Comps;
+using Verse.AI;
+
+namespace RealisticOrbitalTrade.Tests;
+
+// A negotiator on another map can't renegotiate, and the shuttle says so until they return or
+// another colonist takes over.
+[TestFixture(TestType.Playing)]
+internal sealed class OffMapNegotiatorTests
+{
+    private const int SteelToSell = 400;
+    private const int LetterCheckTicks = 120;
+    private const string FailedSignal = "ROT.Test.DepartureFailed";
+
+    private static IEnumerator SellAndLand(TradeScene scene)
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        scene.PlaceOnMap(steel, SteelToSell);
+        scene.StopColonistsHauling();
+        yield return scene.SellAndWaitForLanding(steel, SteelToSell);
+    }
+
+    private static Pawn OtherColonist(TradeScene scene) =>
+        scene.Map.mapPawns.FreeColonistsSpawned.First(pawn =>
+            pawn != scene.TradeAgreement!.negotiator
+        );
+
+    private static ThingWithComps Shuttle(TradeScene scene) =>
+        (ThingWithComps)scene.ToTraderShuttles.First().shipThing;
+
+    private static CompTradeShuttle ShuttleComp(TradeScene scene) =>
+        Shuttle(scene).GetComp<CompTradeShuttle>();
+
+    private static bool Offers(TradeScene scene, string labelKey)
+    {
+        string label = labelKey.Translate();
+        return ShuttleComp(scene)
+            .CompFloatMenuOptions(OtherColonist(scene))
+            .Any(option => option.Label == label);
+    }
+
+    [Test]
+    public static IEnumerator NegotiatorOnTheShuttlesMapIsAvailable()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellAndLand(scene);
+
+        Expect.IsTrue(scene.TradeAgreement!.NegotiatorAvailable);
+        Expect.IsTrue(Offers(scene, "RealisticOrbitalTrade.RenegotiateTrade"));
+    }
+
+    [Test]
+    public static IEnumerator NegotiatorOnAnotherMapIsReportedAsUnavailable()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellAndLand(scene);
+        var agreement = scene.TradeAgreement!;
+
+        scene.MoveToOtherMap(agreement.negotiator);
+        yield return scene.TickFor(LetterCheckTicks);
+
+        Expect.IsFalse(agreement.NegotiatorAvailable);
+        Expect.IsTrue(agreement.NegotiatorUnavailableLetterSent, "No letter was sent");
+        Expect.IsTrue(
+            ShuttleComp(scene)
+                .CompInspectStringExtra()!
+                .Contains(
+                    "RealisticOrbitalTrade.NegotiatorUnavailableInspectString".Translate(),
+                    StringComparison.Ordinal
+                ),
+            "The inspect string doesn't say the negotiator is unavailable"
+        );
+        Expect.IsTrue(Offers(scene, "RealisticOrbitalTrade.RegisterAsNegotiator"));
+        Expect.IsFalse(Offers(scene, "RealisticOrbitalTrade.RenegotiateTrade"));
+    }
+
+    [Test]
+    public static IEnumerator NegotiatorIsAvailableAgainOnceBack()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellAndLand(scene);
+        var agreement = scene.TradeAgreement!;
+
+        scene.MoveToOtherMap(agreement.negotiator);
+        scene.ReturnFromOtherMap(agreement.negotiator);
+
+        Expect.IsTrue(agreement.NegotiatorAvailable);
+        Expect.IsTrue(Offers(scene, "RealisticOrbitalTrade.RenegotiateTrade"));
+    }
+
+    [Test]
+    public static IEnumerator NegotiatorOnAnotherMapCantStartADepartureRenegotiation()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellAndLand(scene);
+        var agreement = scene.TradeAgreement!;
+
+        scene.MoveToOtherMap(agreement.negotiator);
+        var started = Utils.TryBeginDepartureRenegotiation(agreement, FailedSignal);
+
+        Expect.IsFalse(started, "Renegotiation started with the negotiator on another map");
+        Expect.IsFalse(Utils.RenegotiatingBecauseDeparting);
+    }
+
+    private static void OrderRenegotiation(TradeScene scene) =>
+        _ = OtherColonist(scene)
+            .jobs.TryTakeOrderedJob(
+                JobMaker.MakeJob(JobDefOf.ROT_RenegotiateTrade, Shuttle(scene)),
+                JobTag.Misc
+            );
+
+    [Test]
+    public static IEnumerator OrderedRenegotiationOpensTheTradeDialog()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellAndLand(scene);
+
+        OrderRenegotiation(scene);
+        yield return scene.TickUntil(() => Find.WindowStack.WindowOfType<Dialog_Trade>() != null);
+
+        var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();
+        dialog?.Close(doCloseSound: false);
+        Expect.IsNotNull(dialog, "The trade dialog never opened");
+    }
+
+    [Test]
+    public static IEnumerator NegotiatorLeavingDuringAnOrderedRenegotiationCallsItOff()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellAndLand(scene);
+        var colonist = OtherColonist(scene);
+
+        OrderRenegotiation(scene);
+        scene.MoveToOtherMap(scene.TradeAgreement!.negotiator);
+        yield return scene.TickUntil(() =>
+            colonist.CurJobDef != JobDefOf.ROT_RenegotiateTrade
+            || Find.WindowStack.WindowOfType<Dialog_Trade>() != null
+        );
+
+        var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();
+        dialog?.Close(doCloseSound: false);
+        Expect.IsNull(dialog, "The trade dialog opened with the negotiator on another map");
+    }
+}

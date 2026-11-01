@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - A trade shuttle keeps loading while the negotiator is unavailable. A new negotiator is only needed to renegotiate the trade.
+- A negotiator who has left the shuttle's map now counts as unavailable, so the trade can't be renegotiated until they return or another colonist takes over.
 
 ### Fixed
 

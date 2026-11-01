@@ -430,10 +430,17 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
 
     internal static bool IsSoldPawnLost(Pawn? pawn) => pawn == null || pawn.Destroyed;
 
-    // Renegotiating needs a spawned negotiator. The player registers a replacement with the shuttle
-    // (see JobDriver_RegisterAsNegotiator) rather than one being picked automatically, since who
+    private Thing? FirstSpawnedToTraderShuttle =>
+        ToTraderTransportShips
+            .Select(ship => ship.shipThing)
+            .FirstOrDefault(shipThing => shipThing is { Spawned: true });
+
+    // Renegotiating needs a negotiator on the trade's map, since the trade dialog offers the goods
+    // on the negotiator's map. The player registers a replacement with the shuttle (see
+    // JobDriver_RegisterAsNegotiator) rather than one being picked automatically, since who
     // negotiates affects trade prices.
-    public bool NegotiatorAvailable => negotiator.Spawned;
+    public bool NegotiatorAvailable =>
+        negotiator.Spawned && negotiator.Map == (FirstSpawnedToTraderShuttle?.Map ?? tradeShip.Map);
 
     // Set once the player has been notified their negotiator is unavailable, so the letter is
     // only sent once per trade even though availability is checked repeatedly. Cleared when a
@@ -864,9 +871,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     // ReconcileReservation), so there'd be no way to tell how much of it is actually spare.
     private bool TrySubstituteFor(Thing thing, int lostCount)
     {
-        var shuttle = ToTraderTransportShips
-            .Select(ship => ship.shipThing)
-            .FirstOrDefault(shipThing => shipThing.Spawned);
+        var shuttle = FirstSpawnedToTraderShuttle;
         var map = shuttle?.Map ?? tradeShip.Map;
         if (map == null)
         {
