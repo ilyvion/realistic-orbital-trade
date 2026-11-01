@@ -10,6 +10,8 @@ internal sealed class TradeCancellationEndToEndTests
 {
     private const int SteelToSell = 40;
     private const int PartlyLoadedSteelToSell = 400;
+    private const float MultiShuttleCapacityKg = 40f;
+    private const int MultiShuttleSteelToSell = 120;
 
     [Test]
     public static IEnumerator CancellingALandedTradeKeepsGoodsAndPaysNothing()
@@ -44,6 +46,84 @@ internal sealed class TradeCancellationEndToEndTests
             scene.LoadedInShuttles(steel),
             "The shuttle left with sold goods aboard"
         );
+        scene.ExpectSaleCancelled();
+    }
+
+    [Test]
+    public static IEnumerator CancellingOnTheTickTheShuttleLandsKeepsTheGoods()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.PlaceOnMap(steel, SteelToSell);
+
+        // The job that keeps the shuttle waiting to be loaded is still queued at this point.
+        yield return scene.SellAndTickSinglyUntil(
+            steel,
+            SteelToSell,
+            () => scene.AllToTraderShuttlesHaveLanded
+        );
+        Expect.IsTrue(
+            scene.ToTraderShuttles.Single().curJob is ShipJob_Arrive,
+            "The shuttle had already moved on from landing"
+        );
+        scene.CancelTradeFromShuttle();
+        yield return scene.WaitForQuestToEnd();
+        yield return scene.WaitForShuttlesToLeave();
+
+        scene.ExpectSaleCancelled();
+    }
+
+    [Test]
+    public static IEnumerator CancellingOnTheTickALoadedShuttleDecidesToLeaveKeepsTheGoods()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.PlaceOnMap(steel, SteelToSell);
+
+        // The job that takes the shuttle away is queued and starts on the next tick.
+        yield return scene.SellAndTickSinglyUntil(
+            steel,
+            SteelToSell,
+            () =>
+                scene.ToTraderShuttles.Single().curJob
+                    is ShipJob_WaitForever { jobState: ShipJobState.Ended }
+        );
+        scene.CancelTradeFromShuttle();
+        yield return scene.WaitForQuestToEnd();
+        yield return scene.WaitForShuttlesToLeave();
+
+        scene.ExpectSaleCancelled();
+    }
+
+    [Test]
+    public static IEnumerator CancellingWhileAnotherShuttleIsInFlightKeepsTheGoods()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.LimitShuttleCapacity(MultiShuttleCapacityKg);
+        scene.PlaceOnMap(steel, MultiShuttleSteelToSell);
+
+        yield return scene.SellAndTickSinglyUntil(
+            steel,
+            MultiShuttleSteelToSell,
+            () =>
+                scene.ToTraderShuttles.First().ShipExistsAndIsSpawned
+                && scene.ToTraderShuttles.Last().curJob is ShipJob_Arrive
+                && !scene.ToTraderShuttles.Last().ShipExistsAndIsSpawned
+        );
+        scene.CancelTradeFromShuttle();
+        var inFlight = scene.ToTraderShuttles.Last();
+        var landed = false;
+
+        // A cancelled shuttle with nothing aboard can land and leave within a few ticks.
+        yield return scene.TickSinglyUntil(() =>
+        {
+            landed |= inFlight.ShipExistsAndIsSpawned;
+            return landed && !inFlight.ShipExistsAndIsSpawned;
+        });
+        yield return scene.WaitForShuttlesToLeave();
+
+        Expect.IsTrue(landed, "The shuttle in flight never landed");
         scene.ExpectSaleCancelled();
     }
 }

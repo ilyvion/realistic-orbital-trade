@@ -105,7 +105,9 @@ internal class QuestUtils
 
     public static void CancelTransportShip(Quest quest, TransportShip transportShip)
     {
-        _ = quest.AddShipJob(transportShip, ShipJobDefOf.ROT_CancelLoad, ShipJobStartMode.Instant);
+        // Force, since any job still queued would otherwise run first: a queued wait keeps the shuttle
+        // loading, and a queued take-off leaves with the goods.
+        _ = quest.AddShipJob(transportShip, ShipJobDefOf.ROT_CancelLoad, ShipJobStartMode.Force);
         _ = quest.AddShipJob(transportShip, RWShipJobDefOf.Unload, ShipJobStartMode.Queue);
         _ = quest.AddShipJob(transportShip, RWShipJobDefOf.FlyAway, ShipJobStartMode.Queue);
     }

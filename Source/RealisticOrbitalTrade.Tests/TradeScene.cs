@@ -481,6 +481,22 @@ internal sealed class TradeScene : IDisposable
         yield return WaitForShuttleQuest(sale);
     }
 
+    // Sells as SellAndWaitForLanding does, but ticks one tick at a time from accepting the deal and
+    // stops as soon as the condition holds, so a test can act on the exact tick a shuttle changes
+    // what it is doing.
+    internal IEnumerator SellAndTickSinglyUntil(ThingDef def, int count, Func<bool> condition)
+    {
+        var sale = new Sale(def, count, HeldByTrader(def), CountOnMap(def), CountOnMap(SilverDef));
+        CurrentSale = sale;
+
+        sale.SilverOwed = OpenCommsAndSell(def, count);
+        if (sale.SilverOwed > 0 && RecordShuttleQuest(sale))
+        {
+            yield return TickSinglyUntil(condition);
+            Expect.IsTrue(condition(), "The trade never reached the state this test acts on");
+        }
+    }
+
     // Sells as SellAndWaitForLanding does, but lets the trade action make the sale, for a sale that
     // doesn't go through the scene's trade dialog. A purchase is a sale of a negative count. The
     // payment is the silver the trader set aside for the colony less the silver the colony pays.
@@ -514,6 +530,17 @@ internal sealed class TradeScene : IDisposable
     // the trader has landed. Quests of earlier sales in the scene that have ended are skipped.
     private IEnumerator WaitForShuttleQuest(Sale sale)
     {
+        if (!RecordShuttleQuest(sale))
+        {
+            yield break;
+        }
+
+        yield return TickUntil(() => AllToTraderShuttlesHaveLanded);
+        Expect.IsTrue(AllToTraderShuttlesHaveLanded, "Trade shuttles never all landed");
+    }
+
+    private bool RecordShuttleQuest(Sale sale)
+    {
         var quest = Find.QuestManager.QuestsListForReading.FirstOrDefault(q =>
             q.root == QuestScriptDefOf.ROT_TradeShipTransportShip && !q.Historical
         );
@@ -521,14 +548,12 @@ internal sealed class TradeScene : IDisposable
         Expect.IsNotNull(TradeAgreement!.tradeDeliveryMethod, "No delivery arranged for payment");
         if (quest == null)
         {
-            yield break;
+            return false;
         }
         sale.Quest = quest;
         sale.Shuttles = [.. ToTraderShuttles];
         sale.ShuttleCount = sale.Shuttles.Count;
-
-        yield return TickUntil(() => AllToTraderShuttlesHaveLanded);
-        Expect.IsTrue(AllToTraderShuttlesHaveLanded, "Trade shuttles never all landed");
+        return true;
     }
 
     // Opens comms through the real trade dialog, buys goods from the trader paying with the
@@ -608,15 +633,7 @@ internal sealed class TradeScene : IDisposable
     internal IEnumerator WaitForPartialLoad()
     {
         var sale = CurrentSale!;
-        while (LoadedInShuttles(sale.Def) == 0 && ticked < TradeTimeoutTicks)
-        {
-            Find.TickManager.DoSingleTick();
-            ticked++;
-            if (ticked % TicksPerFrame == 0)
-            {
-                yield return NextFrame();
-            }
-        }
+        yield return TickSinglyUntil(() => LoadedInShuttles(sale.Def) != 0);
         var loaded = LoadedInShuttles(sale.Def);
         Expect.GreaterThan(loaded, 0, "Nothing was ever loaded onto the shuttle");
         Expect.LessThan(
@@ -670,15 +687,7 @@ internal sealed class TradeScene : IDisposable
         {
             return spawned.OfType<Pawn>().FirstOrDefault(condition);
         }
-        while (match() == null && ticked < TradeTimeoutTicks)
-        {
-            Find.TickManager.DoSingleTick();
-            ticked++;
-            if (ticked % TicksPerFrame == 0)
-            {
-                yield return NextFrame();
-            }
-        }
+        yield return TickSinglyUntil(() => match() != null);
         found(match());
     }
 
@@ -890,6 +899,20 @@ internal sealed class TradeScene : IDisposable
             }
             ticked += TicksPerFrame;
             yield return NextFrame();
+        }
+    }
+
+    // Ticks the game one tick at a time until the condition holds or the trade times out.
+    internal IEnumerator TickSinglyUntil(Func<bool> condition)
+    {
+        while (!condition() && ticked < TradeTimeoutTicks)
+        {
+            Find.TickManager.DoSingleTick();
+            ticked++;
+            if (ticked % TicksPerFrame == 0)
+            {
+                yield return NextFrame();
+            }
         }
     }
 
