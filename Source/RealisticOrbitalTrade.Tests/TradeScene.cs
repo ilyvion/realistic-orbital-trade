@@ -362,6 +362,9 @@ internal sealed class TradeScene : IDisposable
         }
     }
 
+    // Has the scene clean up a thing the test put on the map itself.
+    internal void Track(Thing thing) => spawned.Add(thing);
+
     // Walls in every stack of the def on the map, leaving a forbidden door colonists can't pass in
     // the ring if asked for one.
     internal void WallOffStacksOf(ThingDef def, bool withForbiddenDoor)

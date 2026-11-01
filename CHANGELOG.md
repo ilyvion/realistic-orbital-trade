@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed renegotiating a sale of several similar animals showing only one of them as sold, which understated the deal's payment and could sell more animals than you asked for.
 - Fixed renegotiating a sale of several similar animals down to fewer leaving animals on the shuttle that were no longer being paid for. Animals not yet aboard now come off the sale first.
 - Fixed a trader leaving before all the sold animals had boarded counting the wrong number of them: it could keep animals that weren't aboard on the deal, or drop ones that were.
+- Fixed renegotiating a sale of several identical items with quality or condition, such as weapons, down to fewer leaving the extras on the shuttle for free, the sale's records out of step, and items that were no longer sold still reserved.
+- Fixed renegotiating away a sold minified item, such as packed furniture, leaving it on the shuttle's required cargo, so the shuttle kept waiting for it and an error was logged.
 
 ## [0.16.0] - 2026-10-31
 

@@ -2038,6 +2038,19 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                         {
                             var tradedThingDef = tradeable.ThingDef;
 
+                            // A row's AnyThing is the inner thing, which is what gives every
+                            // minified thing a row of its own. A destroyed minified thing has no
+                            // inner thing to match against.
+                            bool IsThisTradeable(Thing? t)
+                            {
+                                return t is { Destroyed: false }
+                                    && (
+                                        t is MinifiedThing
+                                            ? t.GetInnerIfMinified() == tradeable.AnyThing
+                                            : MatchingTradeable(t, [tradeable]) == tradeable
+                                    );
+                            }
+
                             // Take things off the soldToTrader list. A sold def can span several
                             // stacks - some already loaded into the shuttle's container, some
                             // still sitting on the map waiting for a hauling job - so entries not
@@ -2047,16 +2060,11 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                             // on the map forever (it's no longer part of the sale, but nothing
                             // would ever release it).
                             var leftToTakeOff = -amount;
+                            List<(Thing thing, int count)> takenOffSale = [];
                             do
                             {
                                 var thingCount = PreferUnloadedThingCount(
-                                    tradeable.AnyThing.HasRequirements()
-                                        ? thingsSoldToTrader.Where(t =>
-                                            t.thing.GetInnerIfMinified() == tradeable.AnyThing
-                                        )
-                                        : thingsSoldToTrader.Where(t =>
-                                            t.thing.def == tradedThingDef
-                                        ),
+                                    thingsSoldToTrader.Where(t => IsThisTradeable(t.thing)),
                                     thing =>
                                         ToTraderTransportShips.Any(ship =>
                                             ship.TransporterComp.innerContainer.Contains(thing)
@@ -2075,6 +2083,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                                         thingCount.thing.stackCount
                                     );
                                     _ = ReduceReservation(thingCount.thing, leftToTakeOff);
+                                    takenOffSale.Add((thingCount.thing, leftToTakeOff));
                                     leftToTakeOff = 0;
                                 }
                                 else
@@ -2082,21 +2091,26 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                                     leftToTakeOff -= thingCount.Count;
                                     _ = thingsSoldToTrader.Remove(thingCount);
                                     _ = ReduceReservation(thingCount.thing, thingCount.Count);
+                                    takenOffSale.Add((thingCount.thing, thingCount.Count));
                                 }
                             } while (leftToTakeOff > 0);
 
                             // Take things off the to-be-loaded list. First, remove things from
                             // there - if we can get away with just reducing that, we won't need to
-                            // unload anything.
-                            leftToTakeOff = -amount;
-                            if (
-                                !ReduceRequiredCargo(
-                                    tradeable.AnyThing.HasRequirements()
-                                        ? tradeable.AnyThing.GetInnerIfMinified()
-                                        : tradeable.AnyThing,
-                                    ref leftToTakeOff
-                                )
-                            )
+                            // unload anything. A row's items can be required under separate entries,
+                            // so each one reduces its own.
+                            leftToTakeOff = -amount - takenOffSale.Sum(t => t.count);
+                            foreach (var (thing, count) in takenOffSale)
+                            {
+                                var left = count;
+                                _ = ReduceRequiredCargo(thing, ref left);
+                                leftToTakeOff += left;
+                            }
+                            if (leftToTakeOff > 0)
+                            {
+                                _ = ReduceRequiredCargo(tradeable.AnyThing, ref leftToTakeOff);
+                            }
+                            if (leftToTakeOff > 0)
                             {
                                 RealisticOrbitalTradeMod.Instance.LogError(
                                     $"Needed to take {-amount} off the 'requiredItems' list, but could only remove {-amount - leftToTakeOff}"
@@ -2104,13 +2118,6 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                             }
 
                             // Calculate how much has been loaded already
-                            var hasRequirements = tradeable.AnyThing.HasRequirements();
-                            bool IsThisTradeable(Thing t)
-                            {
-                                return hasRequirements
-                                    ? t.GetInnerIfMinified() == tradeable.AnyThing
-                                    : t.GetInnerIfMinified().def == tradeable.ThingDef;
-                            }
                             var loadedByShip = ToTraderTransportShips
                                 .Where(ship => ship.shipThing.Map != null)
                                 .Select(ship =>
@@ -2144,7 +2151,13 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                                     var shipContainer = ship.TransporterComp.innerContainer;
                                     var shipMap = ship.shipThing.Map;
                                     var dropLoc = ship.GetDropLocation();
-                                    foreach (var loaded in loadedThings)
+                                    // What's no longer on the sale goes first, so what stays aboard
+                                    // is what the sale records still name.
+                                    foreach (
+                                        var loaded in loadedThings.OrderBy(t =>
+                                            thingsSoldToTrader.Any(sold => sold.thing == t) ? 1 : 0
+                                        )
+                                    )
                                     {
                                         var unloadAmount = Math.Min(
                                             leftToUnload,
@@ -2201,7 +2214,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                             // Hauling treats same-def stacks as fungible, so the reservations left
                             // may sit on different stacks than the ones just taken off the sale.
                             ReleaseReservationsBeyond(
-                                t => IsThisTradeable(t),
+                                IsThisTradeable,
                                 Math.Max(0, countRequiredLoaded - countActuallyLoaded)
                             );
                         }
