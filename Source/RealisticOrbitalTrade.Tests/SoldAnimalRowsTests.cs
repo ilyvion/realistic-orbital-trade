@@ -377,4 +377,132 @@ internal sealed class SoldAnimalRowsTests
         Expect.AreEqual(3, sold.Count, "Didn't end up with exactly the agreed cows sold");
         Expect.AreEqual(3, sold.Distinct().Count(), "A cow was sold twice");
     }
+
+    private static List<Pawn> SpawnCows(TradeScene scene, int count)
+    {
+        List<Pawn> cows = [];
+        for (var i = 0; i < count; i++)
+        {
+            cows.Add(scene.SpawnAnimal(Cow, Gender.Female));
+        }
+        scene.StopColonistsHauling();
+        return cows;
+    }
+
+    private static void Board(TradeScene scene, Pawn pawn)
+    {
+        pawn.DeSpawn();
+        _ = scene.ToTraderShuttles.First().TransporterComp.innerContainer.TryAdd(pawn);
+    }
+
+    private static bool IsAboard(TradeScene scene, Pawn pawn) =>
+        scene.ToTraderShuttles.Any(ship => ship.TransporterComp.innerContainer.Contains(pawn));
+
+    // The renegotiation's scan finds the unsold cows on the map first and the sold ones aboard the
+    // shuttle join the row after them, so the row starts with a cow that was never sold.
+    [Test]
+    public static IEnumerator SellingFewerWhenTheRowStartsWithAnUnsoldAnimalUnsellsASoldOne()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        var cows = SpawnCows(scene, 4);
+
+        yield return scene.SellAndWaitForLanding(Cow.race, 2);
+        var agreement = scene.TradeAgreement!;
+        var soldCows = agreement.pawnsSoldToTrader.ToList();
+        foreach (var cow in soldCows)
+        {
+            Board(scene, cow);
+        }
+        scene.RenegotiateSale(1);
+
+        Expect.AreEqual(1, agreement.pawnsSoldToTrader.Count, "The sale wasn't reduced to one cow");
+        Expect.AreEqual(
+            1,
+            soldCows.Count(cow => IsAboard(scene, cow)),
+            "The cow taken off the sale wasn't put back on the map"
+        );
+        var kept = agreement.pawnsSoldToTrader[0];
+        Expect.IsTrue(IsAboard(scene, kept), "The cow still sold isn't the one left aboard");
+        Expect.IsEmpty(
+            cows.Where(cow => !soldCows.Contains(cow) && !cow.Spawned),
+            "A cow that was never sold left the map"
+        );
+    }
+
+    [Test]
+    public static IEnumerator SellingFewerTakesOffEveryAnimalTheReductionCovers()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        _ = SpawnCows(scene, 4);
+
+        yield return scene.SellAndWaitForLanding(Cow.race, 3);
+        var agreement = scene.TradeAgreement!;
+        var soldCows = agreement.pawnsSoldToTrader.ToList();
+        scene.RenegotiateSale(1);
+
+        Expect.AreEqual(1, agreement.pawnsSoldToTrader.Count, "The sale wasn't reduced to one cow");
+        var required = agreement.ToTraderTransportShips.SelectMany(ship =>
+            ship.ShuttleComp.requiredPawns
+        );
+        Expect.AreEqual(1, required.Count(), "The shuttle still requires a cow off the sale");
+        Expect.IsTrue(
+            soldCows.Contains(agreement.pawnsSoldToTrader[0]),
+            "A cow that wasn't sold ended up on the sale"
+        );
+    }
+
+    [Test]
+    public static IEnumerator SellingFewerUnsellsAnimalsNotYetAboardFirst()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        _ = SpawnCows(scene, 3);
+
+        yield return scene.SellAndWaitForLanding(Cow.race, 3);
+        var agreement = scene.TradeAgreement!;
+        var boarded = agreement.pawnsSoldToTrader[0];
+        Board(scene, boarded);
+        scene.RenegotiateSale(1);
+
+        Expect.AreEqual(1, agreement.pawnsSoldToTrader.Count, "The sale wasn't reduced to one cow");
+        Expect.AreEqual(boarded, agreement.pawnsSoldToTrader[0], "The boarded cow was unsold");
+        Expect.IsTrue(IsAboard(scene, boarded), "The boarded cow was unloaded");
+    }
+
+    [Test]
+    public static IEnumerator ADepartingTraderTakesOnlyTheAnimalsAboard()
+    {
+        using var scene = new TradeScene(
+            Find.CurrentMap,
+            TradeScene.SettingsSnapshot.Defaults with
+            {
+                MinTicksUntilDepartureBeforeGraceTime = 0,
+            }
+        );
+        _ = SpawnCows(scene, 3);
+
+        yield return scene.SellAndWaitForLanding(Cow.race, 3);
+        var agreement = scene.TradeAgreement!;
+        var soldCows = agreement.pawnsSoldToTrader.ToList();
+        var boarded = soldCows[0];
+        Board(scene, boarded);
+        scene.RunDownDepartureTimer();
+        yield return scene.WaitForDepartureRenegotiation();
+
+        Expect.AreEqual(1, agreement.pawnsSoldToTrader.Count, "Cows not aboard stayed on the sale");
+        Expect.AreEqual(boarded, agreement.pawnsSoldToTrader[0], "The cow aboard left the sale");
+        Expect.IsEmpty(
+            soldCows.Where(cow => cow != boarded && !cow.Spawned),
+            "A cow taken off the sale left the map"
+        );
+
+        scene.AcceptDepartureRenegotiation();
+        yield return scene.WaitForQuestToEnd();
+
+        Expect.AreEqual(QuestState.EndedSuccess, scene.CurrentSale!.Quest!.State);
+        Expect.IsTrue(scene.TradeShip.Goods.Contains(boarded), "The trader didn't get the cow");
+        Expect.IsEmpty(
+            soldCows.Where(cow => cow != boarded && !cow.Spawned),
+            "The trader took a cow it didn't pay for"
+        );
+    }
 }

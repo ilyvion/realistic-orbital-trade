@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed a trade shuttle only loading goods its negotiator could reach, so a walled-in negotiator, or one on another map, could stall loading even when other colonists could reach the goods.
 - Fixed an error when opening trade with another trader after saving while a trade's shuttles had left and its payment hadn't arrived yet, which broke that trader's deal.
 - Fixed renegotiating a sale of several similar animals showing only one of them as sold, which understated the deal's payment and could sell more animals than you asked for.
+- Fixed renegotiating a sale of several similar animals down to fewer leaving animals on the shuttle that were no longer being paid for. Animals not yet aboard now come off the sale first.
+- Fixed a trader leaving before all the sold animals had boarded counting the wrong number of them: it could keep animals that weren't aboard on the deal, or drop ones that were.
 
 ## [0.16.0] - 2026-10-31
 

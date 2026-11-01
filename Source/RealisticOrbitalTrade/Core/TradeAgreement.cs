@@ -401,13 +401,10 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                 continue;
             }
 
-            if (tradeable.AnyThing is Pawn pawn)
-            {
-                tradeable.ForceTo(loaded.Contains(pawn) ? tradeable.CountToTransfer : 0);
-                continue;
-            }
-
-            var loadedCount = SumMatchingStackCounts(tradeable, loaded);
+            var loadedCount =
+                tradeable.AnyThing is Pawn
+                    ? tradeable.thingsColony.Count(thing => loaded.Contains(thing))
+                    : SumMatchingStackCounts(tradeable, loaded);
             tradeable.ForceTo(-Math.Min(loadedCount, -tradeable.CountToTransfer));
         }
     }
@@ -2023,47 +2020,18 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                         // - On the way to being loaded (i.e. being hauled)
                         // - Already loaded
 
-                        if (tradeable.AnyThing is Pawn pawn)
+                        if (tradeable.AnyThing is Pawn)
                         {
-                            // Remove from sold list
-                            _ = pawnsSoldToTrader.Remove(pawn);
-                            foreach (var ship in ToTraderTransportShips)
+                            var pawnsToTakeOff = SoldPawnsToTakeOff(tradeable, -amount);
+                            if (pawnsToTakeOff.Count < -amount)
                             {
-                                // Remove from shuttle's required cargo list
-                                _ = ship.ShuttleComp.requiredPawns.Remove(pawn);
-
-                                // If already loaded onto the shuttle, make the shuttle drop
-                                // the pawn back out.
-                                var shipContainer = ship.TransporterComp.innerContainer;
-                                if (shipContainer.Contains(pawn))
-                                {
-                                    var unloaded = shipContainer.TryDrop(
-                                        pawn,
-                                        ship.GetDropLocation(),
-                                        ship.shipThing.Map,
-                                        ThingPlaceMode.Near,
-                                        out _,
-                                        null,
-                                        c =>
-                                        {
-                                            return !c.Fogged(ship.shipThing.Map) && !pawn.Downed;
-                                        },
-                                        false
-                                    );
-                                    if (!unloaded)
-                                    {
-                                        RealisticOrbitalTradeMod.Instance.LogError(
-                                            $"Could not unload {pawn} from transport ship after renegotiation!"
-                                        );
-                                    }
-                                }
-
-                                // Also cancel any hauling jobs featuring the pawn
-                                Utils.EndHaulJobsFor(
-                                    ship.TransporterComp,
-                                    ship.shipThing.Map,
-                                    hauled => hauled == pawn
+                                RealisticOrbitalTradeMod.Instance.LogError(
+                                    $"Needed to take {-amount} {tradeable.LabelCap} off the sale in the renegotiation, but only {pawnsToTakeOff.Count} was sold."
                                 );
+                            }
+                            foreach (var pawn in pawnsToTakeOff)
+                            {
+                                TakeSoldPawnOff(pawn);
                             }
                         }
                         else
@@ -2259,6 +2227,67 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         }
 
         return true;
+    }
+
+    // A pawn row can also hold unsold pawns. Pawns not yet aboard a shuttle go first, so as few as
+    // possible are unloaded.
+    private List<Pawn> SoldPawnsToTakeOff(Tradeable tradeable, int count) =>
+        [
+            .. tradeable
+                .thingsColony.OfType<Pawn>()
+                .Where(pawnsSoldToTrader.Contains)
+                .OrderBy(pawn =>
+                    ToTraderTransportShips.Any(ship =>
+                        ship.TransporterComp.innerContainer.Contains(pawn)
+                    )
+                        ? 1
+                        : 0
+                )
+                .Take(count),
+        ];
+
+    private void TakeSoldPawnOff(Pawn pawn)
+    {
+        // Remove from sold list
+        _ = pawnsSoldToTrader.Remove(pawn);
+        foreach (var ship in ToTraderTransportShips)
+        {
+            // Remove from shuttle's required cargo list
+            _ = ship.ShuttleComp.requiredPawns.Remove(pawn);
+
+            // If already loaded onto the shuttle, make the shuttle drop
+            // the pawn back out.
+            var shipContainer = ship.TransporterComp.innerContainer;
+            if (shipContainer.Contains(pawn))
+            {
+                var unloaded = shipContainer.TryDrop(
+                    pawn,
+                    ship.GetDropLocation(),
+                    ship.shipThing.Map,
+                    ThingPlaceMode.Near,
+                    out _,
+                    null,
+                    c =>
+                    {
+                        return !c.Fogged(ship.shipThing.Map) && !pawn.Downed;
+                    },
+                    false
+                );
+                if (!unloaded)
+                {
+                    RealisticOrbitalTradeMod.Instance.LogError(
+                        $"Could not unload {pawn} from transport ship after renegotiation!"
+                    );
+                }
+            }
+
+            // Also cancel any hauling jobs featuring the pawn
+            Utils.EndHaulJobsFor(
+                ship.TransporterComp,
+                ship.shipThing.Map,
+                hauled => hauled == pawn
+            );
+        }
     }
 
     // Hands <paramref name="sell"/> up to <paramref name="amount"/> of the tradeable's colony stock

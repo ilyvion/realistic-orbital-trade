@@ -95,6 +95,61 @@ internal sealed class ClampSoldTradeablesToLoadedTests
         Expect.AreEqual(0, tradeable.CountToTransfer);
     }
 
+    private static Tradeable NewSoldPawnRow(int countToTransfer, params Pawn[] pawns)
+    {
+        Tradeable tradeable = new();
+        foreach (var pawn in pawns)
+        {
+            tradeable.AddThing(pawn, Transactor.Colony);
+        }
+        tradeable.ForceTo(countToTransfer);
+        return tradeable;
+    }
+
+    [Test]
+    public static void ARowOfSoldPawnsKeepsOnlyTheOnesAboard()
+    {
+        var aboard = NewPawn();
+        var tradeable = NewSoldPawnRow(-3, aboard, NewPawn(), NewPawn());
+
+        TradeAgreement.ClampSoldTradeablesToLoaded([tradeable], [aboard]);
+
+        Expect.AreEqual(-1, tradeable.CountToTransfer);
+    }
+
+    [Test]
+    public static void ARowOfSoldPawnsIsntDroppedWhenItsFirstPawnIsntAboard()
+    {
+        var aboard = NewPawn();
+        var tradeable = NewSoldPawnRow(-2, NewPawn(), aboard);
+
+        TradeAgreement.ClampSoldTradeablesToLoaded([tradeable], [aboard]);
+
+        Expect.AreEqual(-1, tradeable.CountToTransfer);
+    }
+
+    [Test]
+    public static void ARowOfSoldPawnsAllAboardIsUnchanged()
+    {
+        var first = NewPawn();
+        var second = NewPawn();
+        var tradeable = NewSoldPawnRow(-2, first, second);
+
+        TradeAgreement.ClampSoldTradeablesToLoaded([tradeable], [first, second]);
+
+        Expect.AreEqual(-2, tradeable.CountToTransfer);
+    }
+
+    [Test]
+    public static void APawnAboardFromAnotherRowDoesntCount()
+    {
+        var tradeable = NewSoldPawnRow(-2, NewPawn(), NewPawn());
+
+        TradeAgreement.ClampSoldTradeablesToLoaded([tradeable], [NewPawn()]);
+
+        Expect.AreEqual(0, tradeable.CountToTransfer);
+    }
+
     [Test]
     public static void BoughtItemIsUntouchedRegardlessOfWhatsLoaded()
     {
