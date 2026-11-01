@@ -250,6 +250,49 @@ internal sealed class TradeAgreementInFlightTests
     }
 
     [Test]
+    public static IEnumerator ReleasingReservationsAfterTheShuttleDepartedChangesNothing()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SoldAndDepartedAsAfterASave(scene);
+        var agreement = scene.TradeAgreement!;
+        var reservedBefore = agreement.reservedTraderThings.Count;
+
+        agreement.ReleaseReservationsBeyondNeed();
+
+        Expect.AreEqual(reservedBefore, agreement.reservedTraderThings.Count);
+    }
+
+    [Test]
+    public static IEnumerator StillNeededFromColonyLeavesOutAShuttleThatIsGone()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.LimitShuttleCapacity(40f);
+        scene.PlaceOnMap(steel, 120);
+        scene.StopColonistsHauling();
+
+        yield return scene.SellAndWaitForLanding(steel, 120);
+        var agreement = scene.TradeAgreement!;
+        var tradeable = new Tradeable();
+        foreach (var stack in scene.Map.listerThings.ThingsOfDef(steel))
+        {
+            tradeable.AddThing(stack, Transactor.Colony);
+        }
+        var ship = agreement.ToTraderTransportShips.Last();
+        var shipThing = ship.shipThing;
+        var neededByAll = agreement.StillNeededFromColony(tradeable);
+
+        ship.shipThing = null;
+        var neededByTheRest = agreement.StillNeededFromColony(tradeable);
+        ship.shipThing = shipThing;
+
+        Expect.GreaterThan(agreement.ToTraderTransportShips.Count(), 1, "No split sale");
+        Expect.AreEqual(120, neededByAll);
+        Expect.GreaterThan(neededByTheRest, 0, "The landed shuttles stopped counting");
+        Expect.LessThan(neededByTheRest, neededByAll, "The missing shuttle was still counted");
+    }
+
+    [Test]
     public static IEnumerator UnsoldCountIsWhatIsLeftOfAStackAfterWhatWasSoldFromIt()
     {
         var steel = RimWorld.ThingDefOf.Steel;

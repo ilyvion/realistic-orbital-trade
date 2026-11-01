@@ -82,4 +82,28 @@ internal sealed class SecondTraderEndToEndTests
             "The second trader wasn't offered exactly the steel left unsold"
         );
     }
+
+    // Saving nulls the shipThing of a shuttle that has flown off with the sold goods, and the
+    // agreement stays active until the payment arrives.
+    [Test]
+    public static IEnumerator AnotherTraderCanBeOfferedGoodsAfterTheShuttleDepartedAndASave()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.PlaceOnMap(steel, SteelOnMap);
+        var secondTrader = scene.AddTrader();
+
+        yield return scene.SellAndWaitForLanding(steel, SteelSoldToFirst);
+        yield return scene.WaitForShuttlesToLeave();
+        foreach (var ship in scene.ToTraderShuttles)
+        {
+            ship.shipThing = null;
+        }
+
+        Expect.AreEqual(
+            SteelOnMap - SteelSoldToFirst,
+            scene.OfferedForSaleTo(secondTrader, steel),
+            "The second trader wasn't offered exactly the steel left unsold"
+        );
+    }
 }

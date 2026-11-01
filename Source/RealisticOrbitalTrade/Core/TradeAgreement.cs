@@ -75,7 +75,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     /// </summary>
     internal int StillNeededFromColony(Tradeable tradeable)
     {
-        if (!ToTraderTransportShips.Any(ship => ship.shipThing.Spawned))
+        if (!ToTraderTransportShips.Any(ship => ship.shipThing is { Spawned: true }))
         {
             return tradeable.thingsColony.Sum(thing =>
                 Math.Min(ReservedCountFor(thing), thing.stackCount)
@@ -83,7 +83,9 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         }
 
         var needed = 0;
-        foreach (var ship in ToTraderTransportShips)
+        foreach (
+            var ship in ToTraderTransportShips.Where(ship => ship.shipThing is { Destroyed: false })
+        )
         {
             var loaded = ship.TransporterComp.innerContainer;
             var remaining = CompTradeShuttle
@@ -1221,7 +1223,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     /// </summary>
     internal void ReleaseReservationsBeyondNeed()
     {
-        if (!ToTraderTransportShips.Any(ship => ship.shipThing.Spawned))
+        if (!ToTraderTransportShips.Any(ship => ship.shipThing is { Spawned: true }))
         {
             return;
         }
