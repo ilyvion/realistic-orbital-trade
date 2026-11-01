@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed a sale split across several shuttles counting the same stock for each of them, which delayed shortage warnings until stock ran out and could report the wrong amounts and reasons.
 - Fixed a trade shuttle only loading goods its negotiator could reach, so a walled-in negotiator, or one on another map, could stall loading even when other colonists could reach the goods.
 - Fixed an error when opening trade with another trader after saving while a trade's shuttles had left and its payment hadn't arrived yet, which broke that trader's deal.
+- Fixed renegotiating a sale of several similar animals showing only one of them as sold, which understated the deal's payment and could sell more animals than you asked for.
 
 ## [0.16.0] - 2026-10-31
 

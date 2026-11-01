@@ -376,7 +376,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             {
                 tradeable.AddThing(item, Transactor.Colony);
             }
-            tradeable.ForceTo(-1);
+            tradeable.ForceTo(tradeable.CountToTransfer - 1);
         }
     }
 

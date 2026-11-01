@@ -31,6 +31,9 @@ internal sealed class TradeScene : IDisposable
     private readonly TimeSpeed previousTimeSpeed = Find.TickManager.CurTimeSpeed;
     private readonly float previousAutosaveIntervalDays = Prefs.AutosaveIntervalDays;
     private readonly List<Thing> spawned = [];
+
+    // Kept apart from spawned, whose pawns the scene treats as colonists.
+    private readonly List<Pawn> spawnedAnimals = [];
     private readonly List<IntVec3> homeCellsAdded = [];
     private readonly HashSet<TransportShip> shipsBefore =
     [
@@ -172,6 +175,38 @@ internal sealed class TradeScene : IDisposable
         return pawn;
     }
 
+    // Makes a healthy, unnamed, unbonded pawn of this kind and age, so pawns made alike are traded
+    // as one row.
+    internal static Pawn GenerateAnimal(
+        PawnKindDef kind,
+        Gender gender,
+        float ageYears = 3f,
+        Faction? faction = null
+    )
+    {
+        var pawn = PawnGenerator.GeneratePawn(
+            new PawnGenerationRequest(
+                kind,
+                faction,
+                forceGenerateNewPawn: true,
+                canGeneratePawnRelations: false,
+                fixedGender: gender
+            )
+        );
+        pawn.ageTracker.AgeBiologicalTicks = (long)(ageYears * GenDate.TicksPerYear);
+        return pawn;
+    }
+
+    // Puts a colony animal on the map, cleaned up with the rest of the scene.
+    internal Pawn SpawnAnimal(PawnKindDef kind, Gender gender)
+    {
+        var pawn = GenerateAnimal(kind, gender, faction: Faction.OfPlayer);
+        var cell = CellFinder.RandomClosewalkCellNear(Map.Center + new IntVec3(3, 0, 3), Map, 8);
+        _ = GenSpawn.Spawn(pawn, cell, Map);
+        spawnedAnimals.Add(pawn);
+        return pawn;
+    }
+
     // Sends a colonist to an empty second map, removed with the rest of the scene.
     internal void MoveToOtherMap(Pawn pawn)
     {
@@ -251,6 +286,34 @@ internal sealed class TradeScene : IDisposable
         Utils.BeginRenegotiation(agreement);
         agreement.tradeShip.TryOpenComms(agreement.negotiator);
         return OfferedInOpenDialog(def);
+    }
+
+    // Opens the renegotiation dialog the way RenegotiateSale does and reports the amount agreed on
+    // each row holding the colony's stock of this def and the silver the deal pays, then closes it
+    // without changing the deal.
+    internal (List<int> rows, int silverOwed) DealInRenegotiation(ThingDef def)
+    {
+        var agreement = TradeAgreement!;
+        Utils.BeginRenegotiation(agreement);
+        agreement.tradeShip.TryOpenComms(agreement.negotiator);
+        var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();
+        Expect.IsNotNull(dialog, "Renegotiating didn't reopen the trade dialog");
+        if (dialog == null)
+        {
+            Utils.EndRenegotiation();
+            return ([], 0);
+        }
+        var deal = TradeSession.deal;
+        deal.UpdateCurrencyCount();
+        List<int> rows =
+        [
+            .. deal
+                .AllTradeables.Where(t => t.ThingDef == def && t.thingsColony.Count > 0)
+                .Select(t => t.CountToTransfer),
+        ];
+        var silverOwed = deal.CurrencyTradeable.CountToTransfer;
+        dialog.Close(doCloseSound: false);
+        return (rows, silverOwed);
     }
 
     private static int OfferedInOpenDialog(ThingDef def)
@@ -933,7 +996,7 @@ internal sealed class TradeScene : IDisposable
         {
             Map.areaManager.Home[cell] = false;
         }
-        foreach (var thing in spawned)
+        foreach (var thing in spawned.Concat(spawnedAnimals))
         {
             if (!thing.Destroyed)
             {
