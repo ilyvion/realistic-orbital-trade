@@ -166,6 +166,106 @@ internal sealed class SplitSaleRequiredCargoTests
         );
     }
 
+    // Renegotiating down with cargo aboard
+
+    private static void LoadSteel(TradeScene scene, TransportShip ship, int count)
+    {
+        var container = ship.TransporterComp.innerContainer;
+        while (count > 0)
+        {
+            var stack = scene.Map.listerThings.ThingsOfDef(RimWorld.ThingDefOf.Steel).First();
+            var split = stack.SplitOff(Math.Min(count, stack.stackCount));
+            count -= split.stackCount;
+            _ = container.TryAdd(split);
+        }
+    }
+
+    private static int AboardSteel(TransportShip ship) =>
+        ship
+            .TransporterComp.innerContainer.Where(t => t.def == RimWorld.ThingDefOf.Steel)
+            .Sum(t => t.stackCount);
+
+    private static void ExpectEachShuttleRequiresWhatItHasAboard(
+        List<TransportShip> ships,
+        Func<TransportShip, int> required,
+        Func<TransportShip, int> aboard
+    )
+    {
+        for (var i = 0; i < ships.Count; i++)
+        {
+            Expect.AreEqual(
+                aboard(ships[i]),
+                required(ships[i]),
+                $"Shuttle {i} requires a different amount than it has aboard"
+            );
+        }
+    }
+
+    [Test]
+    public static IEnumerator RenegotiatingDownToWhatIsAboardLeavesEveryShuttleLoaded()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellSplitAcrossShuttles(scene);
+        var ships = scene.TradeAgreement!.ToTraderTransportShips.ToList();
+        LoadSteel(scene, ships[0], 30);
+        LoadSteel(scene, ships[1], 20);
+
+        scene.RenegotiateSale(50);
+
+        Expect.AreEqual(50, scene.CurrentSale!.Count, "The renegotiation wasn't accepted");
+        Expect.AreEqual(30, AboardSteel(ships[0]), "Goods the sale still covers were unloaded");
+        Expect.AreEqual(20, AboardSteel(ships[1]), "Goods the sale still covers were unloaded");
+        ExpectEachShuttleRequiresWhatItHasAboard(ships, RequiredSteel, AboardSteel);
+    }
+
+    [Test]
+    public static IEnumerator RenegotiatingBelowWhatIsAboardUnloadsOnlyWhatEachShuttleHasSpare()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellSplitAcrossShuttles(scene);
+        var ships = scene.TradeAgreement!.ToTraderTransportShips.ToList();
+        LoadSteel(scene, ships[0], 30);
+        LoadSteel(scene, ships[1], 20);
+
+        scene.RenegotiateSale(5);
+
+        Expect.AreEqual(5, scene.CurrentSale!.Count, "The renegotiation wasn't accepted");
+        Expect.AreEqual(5, ships.Sum(AboardSteel), "The wrong amount stayed aboard");
+        ExpectEachShuttleRequiresWhatItHasAboard(ships, RequiredSteel, AboardSteel);
+    }
+
+    [Test]
+    public static IEnumerator RenegotiatingTrackedItemsDownToWhatIsAboardLeavesEveryShuttleLoaded()
+    {
+        var pistol = DefDatabase<ThingDef>.GetNamed("Gun_Autopistol");
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.LimitShuttleCapacity(4f);
+        scene.PlaceOnMap(pistol, 6);
+        scene.StopColonistsHauling();
+        yield return scene.SellAndWaitForLanding(pistol, 6);
+        var agreement = scene.TradeAgreement!;
+        var ships = agreement.ToTraderTransportShips.ToList();
+        Expect.AreEqual(2, ships.Count, "The sale wasn't split across two shuttles");
+        var sold = agreement.thingsSoldToTrader.Select(t => t.thing).ToList();
+        for (var i = 0; i < 3; i++)
+        {
+            sold[i].DeSpawn();
+            _ = ships[i < 2 ? 0 : 1].TransporterComp.innerContainer.TryAdd(sold[i]);
+        }
+
+        scene.RenegotiateSale(3);
+
+        Expect.AreEqual(3, scene.CurrentSale!.Count, "The renegotiation wasn't accepted");
+        ExpectEachShuttleRequiresWhatItHasAboard(
+            ships,
+            ship =>
+                ship.shipThing.TryGetComp<CompTradeShuttle>()
+                    .requiredSpecificItems.Where(item => item.def == pistol)
+                    .Sum(item => item.count),
+            ship => ship.TransporterComp.innerContainer.Count(t => t.def == pistol)
+        );
+    }
+
     // B6
 
     [Test]

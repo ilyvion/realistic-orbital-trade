@@ -939,12 +939,26 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     /// </summary>
     private int StillToLoadOnto(TransportShip ship, Thing thing, Func<Thing, bool> sameGoods)
     {
+        var carried = ship.shipThing.Map is { } map
+            ? Utils
+                .ThingsCarriedTowardTransporter(ship.TransporterComp, map)
+                .Where(sameGoods)
+                .Sum(carriedThing => carriedThing.stackCount)
+            : 0;
+        return Math.Max(0, RequiredBeyondAboard(ship, thing) - carried);
+    }
+
+    /// <summary>
+    /// How much of <paramref name="thing"/>'s kind of goods <paramref name="ship"/> requires beyond
+    /// what is aboard it.
+    /// </summary>
+    private int RequiredBeyondAboard(TransportShip ship, Thing thing)
+    {
         var loaded = ship.TransporterComp.innerContainer;
-        int remaining;
         if (thing.HasRequirements())
         {
             var isRequirement = IsRequirementFor(thing);
-            remaining = CompTradeShuttle
+            return CompTradeShuttle
                 .ComputeRemaining(
                     ship.shipThing.TryGetComp<CompTradeShuttle>().requiredSpecificItems,
                     loaded
@@ -952,21 +966,11 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                 .Where(isRequirement)
                 .Sum(item => item.count);
         }
-        else
-        {
-            remaining = CompTradeShuttle
-                .CalculateRemainingGenericItems(ship.ShuttleComp.requiredItems, loaded)
-                .Where(item => item.ThingDef == thing.def)
-                .Sum(item => item.Count);
-        }
 
-        var carried = ship.shipThing.Map is { } map
-            ? Utils
-                .ThingsCarriedTowardTransporter(ship.TransporterComp, map)
-                .Where(sameGoods)
-                .Sum(carriedThing => carriedThing.stackCount)
-            : 0;
-        return Math.Max(0, remaining - carried);
+        return CompTradeShuttle
+            .CalculateRemainingGenericItems(ship.ShuttleComp.requiredItems, loaded)
+            .Where(item => item.ThingDef == thing.def)
+            .Sum(item => item.Count);
     }
 
     /// <summary>
@@ -1172,22 +1176,32 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     /// <summary>
     /// Takes up to <paramref name="leftToTakeOff"/> units of <paramref name="thing"/>'s
     /// requirement off the shuttles' required-cargo lists, starting with whichever shuttle has
-    /// the least of it loaded already so loaded cargo is disturbed last. Returns whether any
-    /// shuttle had a matching entry.
+    /// the least of it loaded already. Every shuttle gives up what it has yet to load before any
+    /// gives up what's aboard it, and goods being carried count as yet to load, since renegotiating
+    /// ends those hauling jobs. Returns whether any shuttle had a matching entry.
     /// </summary>
     internal bool ReduceRequiredCargo(Thing thing, ref int leftToTakeOff)
     {
         var ships = ToTraderTransportShips.OrderBy(ship => LoadedCountOf(ship, thing)).ToList();
+
+        List<(TransportShip ship, int count)> yetToLoad =
+        [
+            .. ships.Select(ship => (ship, RequiredBeyondAboard(ship, thing))),
+        ];
+        var takenFromYetToLoad = Math.Min(leftToTakeOff, yetToLoad.Sum(s => s.count));
+        ReduceRequiredCargoStillToLoad(thing, yetToLoad, takenFromYetToLoad);
+        leftToTakeOff -= takenFromYetToLoad;
+        var reduced = takenFromYetToLoad > 0;
+
         if (!thing.HasRequirements())
         {
             return ReduceRequiredItemsAcross(
-                ships.Select(ship => ship.ShuttleComp.requiredItems),
-                thing.def,
-                ref leftToTakeOff
-            );
+                    ships.Select(ship => ship.ShuttleComp.requiredItems),
+                    thing.def,
+                    ref leftToTakeOff
+                ) || reduced;
         }
 
-        var reduced = false;
         foreach (var ship in ships)
         {
             if (leftToTakeOff <= 0)
@@ -2319,15 +2333,31 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                             {
                                 // More items loaded than we've sold now; unload some, starting
                                 // with the shuttle holding the most beyond what it still requires
-                                var leftToUnload = countActuallyLoaded - countRequiredLoaded;
-
-                                foreach (
-                                    var (ship, loadedThings) in loadedByShip.OrderByDescending(l =>
-                                        l.things.Sum(t => t.stackCount)
-                                        - RequiredCountOf(l.ship, tradeable.AnyThing)
+                                var unloadOrder = loadedByShip
+                                    .Select(l =>
+                                        (
+                                            l.ship,
+                                            l.things,
+                                            loaded: l.things.Sum(t => t.stackCount),
+                                            required: RequiredCountOf(l.ship, tradeable.AnyThing)
+                                        )
                                     )
-                                )
+                                    .OrderByDescending(l => l.loaded - l.required)
+                                    .ToList();
+                                var unloadShares = ComputeUnloadShares(
+                                    [.. unloadOrder.Select(l => (l.loaded, l.required))],
+                                    countActuallyLoaded - countRequiredLoaded
+                                );
+
+                                for (var shipIndex = 0; shipIndex < unloadOrder.Count; shipIndex++)
                                 {
+                                    var leftToUnload = unloadShares[shipIndex];
+                                    if (leftToUnload == 0)
+                                    {
+                                        continue;
+                                    }
+
+                                    var (ship, loadedThings, _, _) = unloadOrder[shipIndex];
                                     var shipContainer = ship.TransporterComp.innerContainer;
                                     var shipMap = ship.shipThing.Map;
                                     var dropLoc = ship.GetDropLocation();
@@ -2368,10 +2398,6 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                                         {
                                             break;
                                         }
-                                    }
-                                    if (leftToUnload == 0)
-                                    {
-                                        break;
                                     }
                                 }
                             }
@@ -2420,6 +2446,31 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// How much each shuttle unloads to take <paramref name="count"/> units off them: first what
+    /// each holds beyond what it requires, then, in order, whatever else it holds.
+    /// </summary>
+    internal static int[] ComputeUnloadShares(
+        IReadOnlyList<(int loaded, int required)> ships,
+        int count
+    )
+    {
+        var shares = new int[ships.Count];
+        var left = count;
+        for (var i = 0; i < ships.Count; i++)
+        {
+            shares[i] = Math.Min(left, Math.Max(0, ships[i].loaded - ships[i].required));
+            left -= shares[i];
+        }
+        for (var i = 0; i < ships.Count; i++)
+        {
+            var take = Math.Min(left, ships[i].loaded - shares[i]);
+            shares[i] += take;
+            left -= take;
+        }
+        return shares;
     }
 
     // A pawn row can also hold unsold pawns. Pawns not yet aboard a shuttle go first, so as few as

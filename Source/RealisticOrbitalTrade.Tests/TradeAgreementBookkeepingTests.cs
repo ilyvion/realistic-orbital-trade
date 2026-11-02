@@ -258,6 +258,40 @@ internal sealed class TradeAgreementBookkeepingTests
         Expect.AreEqual(10, requiredItems[0].Count);
     }
 
+    // ComputeUnloadShares
+
+    [Test]
+    public static void EachShuttleUnloadsOnlyWhatItHoldsBeyondWhatItRequires()
+    {
+        var shares = TradeAgreement.ComputeUnloadShares([(30, 5), (20, 0)], 45);
+
+        Expect.AreEqual("25,20", string.Join(",", shares));
+    }
+
+    [Test]
+    public static void UnloadingBeyondEverySurplusTakesTheRestInOrder()
+    {
+        var shares = TradeAgreement.ComputeUnloadShares([(10, 8), (10, 10)], 5);
+
+        Expect.AreEqual("5,0", string.Join(",", shares));
+    }
+
+    [Test]
+    public static void UnloadingSpillsToTheNextShuttleOnceOneIsEmpty()
+    {
+        var shares = TradeAgreement.ComputeUnloadShares([(3, 3), (10, 10)], 5);
+
+        Expect.AreEqual("3,2", string.Join(",", shares));
+    }
+
+    [Test]
+    public static void UnloadingStopsOnceTheCountIsCovered()
+    {
+        var shares = TradeAgreement.ComputeUnloadShares([(10, 0), (10, 0)], 4);
+
+        Expect.AreEqual("4,0", string.Join(",", shares));
+    }
+
     // RemoveUnresolvedSoldEntries / Notify_OwnThingDestroyed without a shuttle
 
     [Test]
