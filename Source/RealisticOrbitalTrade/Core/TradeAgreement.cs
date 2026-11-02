@@ -814,9 +814,33 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                 {
                     _ = reservedTraderThings.Remove(reservedCount);
                 }
+
+                // Worked out before hauling jobs end, since an ended job drops what it carries back
+                // onto the map, where it no longer counts as on its way to a shuttle.
+                var sameGoods = SameGoodsAs(thing);
+                List<(TransportShip ship, int count)> stillToLoad =
+                [
+                    .. ToTraderTransportShips.Select(ship =>
+                        (ship, StillToLoadOnto(ship, thing, sameGoods))
+                    ),
+                ];
+                var lostCount = Math.Min(
+                    thingCount!.Count,
+                    Math.Max(0, stillToLoad.Sum(s => s.count) - SoldStockLeftInColony(sameGoods))
+                );
+                KeepSaleRecorded(thingCount.Count - lostCount, sameGoods);
                 CancelHaulingJobFor(thing);
 
-                if (TrySubstituteFor(thing, thingCount!.Count))
+                // Nothing is lost when the deal's need for this stack is already covered by other
+                // stock, which happens because hauling treats same-def stacks as fungible (see
+                // ReconcileReservation).
+                if (lostCount <= 0)
+                {
+                    CheckAutoloadOnAllShuttles();
+                    return;
+                }
+
+                if (TrySubstituteFor(thing, lostCount))
                 {
                     // Required cargo is left untouched - the substitute's count was already
                     // covered by it, see TrySubstituteFor - so autoload just needs re-running to
@@ -825,19 +849,9 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                     return;
                 }
 
-                // Hauling treats same-def stacks as fungible (see ReconcileReservation), so this
-                // exact stack's reservation can already have been released even though it was
-                // never touched - the deal's need for it having been covered by other stock hauled
-                // instead. In that case the shuttle's required cargo no longer has anything left
-                // to reduce for this def, and destroying this now-uncommitted leftover has no
-                // bearing on the deal.
-                actualShortfall = ReduceRequiredCargoFor(thing, thingCount!.Count);
-                if (actualShortfall)
-                {
-                    // thing.stackCount is already zeroed by the time this postfix runs (see
-                    // Thing.Destroy), so the lost amount has to come from the sale record instead.
-                    lostItem = LostTradeItemRecord.ForThing(thing, thingCount.Count);
-                }
+                ReduceRequiredCargoStillToLoad(thing, stillToLoad, lostCount);
+                actualShortfall = true;
+                lostItem = LostTradeItemRecord.ForThing(thing, lostCount);
             }
         }
 
@@ -852,6 +866,170 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         SendSoldItemLostLetter(lostItem!.Label);
     }
 
+    /// <summary>
+    /// Whether a required-cargo entry is the one <paramref name="thing"/> was sold under, by the
+    /// same rules as <see cref="ThingDefCountWithRequirements.TryReduceRequiredCount"/>.
+    /// </summary>
+    private Func<ThingDefCountWithRequirements, bool> IsRequirementFor(Thing thing)
+    {
+        var withinTolerance = ToTraderTradeShuttleComps.Any(comp =>
+            comp.requiredSpecificItems.Any(item => item.Matches(thing))
+        );
+        return withinTolerance
+            ? item => item.Matches(thing)
+            : item => item.MatchesIgnoringHitPoints(thing);
+    }
+
+    /// <summary>
+    /// Whether another thing would fill the same required cargo as <paramref name="thing"/>.
+    /// </summary>
+    private Func<Thing, bool> SameGoodsAs(Thing thing)
+    {
+        if (!thing.HasRequirements())
+        {
+            return other => other.def == thing.def;
+        }
+
+        var isRequirement = IsRequirementFor(thing);
+        List<ThingDefCountWithRequirements> requirements =
+        [
+            .. ToTraderTradeShuttleComps
+                .SelectMany(comp => comp.requiredSpecificItems)
+                .Where(isRequirement),
+        ];
+        return other => requirements.Any(item => item.Matches(other));
+    }
+
+    private static IEnumerable<Thing> AboardOrCarriedTo(TransportShip ship)
+    {
+        var transporter = ship.TransporterComp;
+        return ship.shipThing.Map is { } map
+            ? transporter.innerContainer.Concat(
+                Utils.ThingsCarriedTowardTransporter(transporter, map)
+            )
+            : transporter.innerContainer;
+    }
+
+    /// <summary>
+    /// How much of <paramref name="thing"/>'s kind of goods <paramref name="ship"/> still requires
+    /// beyond what is aboard it or being carried to it.
+    /// </summary>
+    private int StillToLoadOnto(TransportShip ship, Thing thing, Func<Thing, bool> sameGoods)
+    {
+        var loaded = ship.TransporterComp.innerContainer;
+        int remaining;
+        if (thing.HasRequirements())
+        {
+            var isRequirement = IsRequirementFor(thing);
+            remaining = CompTradeShuttle
+                .ComputeRemaining(
+                    ship.shipThing.TryGetComp<CompTradeShuttle>().requiredSpecificItems,
+                    loaded
+                )
+                .Where(isRequirement)
+                .Sum(item => item.count);
+        }
+        else
+        {
+            remaining = CompTradeShuttle
+                .CalculateRemainingGenericItems(ship.ShuttleComp.requiredItems, loaded)
+                .Where(item => item.ThingDef == thing.def)
+                .Sum(item => item.Count);
+        }
+
+        var carried = ship.shipThing.Map is { } map
+            ? Utils
+                .ThingsCarriedTowardTransporter(ship.TransporterComp, map)
+                .Where(sameGoods)
+                .Sum(carriedThing => carriedThing.stackCount)
+            : 0;
+        return Math.Max(0, remaining - carried);
+    }
+
+    /// <summary>
+    /// How much of the goods <paramref name="sameGoods"/> selects the sale records still expect
+    /// from stacks that haven't left for a shuttle. A hauled-from stack holds less than its record
+    /// says, so each counts for no more than what's left of it.
+    /// </summary>
+    private int SoldStockLeftInColony(Func<Thing, bool> sameGoods)
+    {
+        var inFlight = ToTraderTransportShips.SelectMany(AboardOrCarriedTo).ToHashSet();
+        return thingsSoldToTrader
+            .Where(sold =>
+                !IsSoldThingLost(sold) && !inFlight.Contains(sold.thing) && sameGoods(sold.thing)
+            )
+            .GroupBy(sold => sold.thing)
+            .Sum(stack => Math.Min(stack.Sum(sold => sold.Count), stack.Key.stackCount));
+    }
+
+    /// <summary>
+    /// Records up to <paramref name="count"/> units of what's aboard or being carried to the
+    /// shuttles as sold, for goods whose sale record named a stack they were split off from.
+    /// </summary>
+    private void KeepSaleRecorded(int count, Func<Thing, bool> sameGoods)
+    {
+        foreach (var thing in ToTraderTransportShips.SelectMany(AboardOrCarriedTo).Where(sameGoods))
+        {
+            if (count <= 0)
+            {
+                return;
+            }
+
+            var take = Math.Min(count, UnsoldCount(thing));
+            if (take > 0)
+            {
+                AddSaleRecord(thing, take);
+                count -= take;
+            }
+        }
+    }
+
+    private void AddSaleRecord(Thing thing, int count)
+    {
+        var existing = thingsSoldToTrader.FirstOrDefault(t => t.thing == thing);
+        if (existing != null)
+        {
+            existing.Count += count;
+        }
+        else
+        {
+            thingsSoldToTrader.Add(new(thing, count));
+        }
+    }
+
+    /// <summary>
+    /// Takes <paramref name="count"/> units off the shuttles' required cargo, each shuttle giving
+    /// up no more than it has still to load, so required cargo never drops below what's aboard.
+    /// </summary>
+    private static void ReduceRequiredCargoStillToLoad(
+        Thing thing,
+        List<(TransportShip ship, int count)> stillToLoad,
+        int count
+    )
+    {
+        foreach (var (ship, shipCount) in stillToLoad)
+        {
+            var leftToTakeOff = Math.Min(count, shipCount);
+            count -= leftToTakeOff;
+            while (
+                leftToTakeOff > 0
+                && (
+                    thing.HasRequirements()
+                        ? ThingDefCountWithRequirements.TryReduceRequiredCount(
+                            ship.shipThing.TryGetComp<CompTradeShuttle>().requiredSpecificItems,
+                            thing,
+                            ref leftToTakeOff
+                        )
+                        : Utils.TryReduceRequiredItemsCount(
+                            ship.ShuttleComp.requiredItems,
+                            thing.def,
+                            ref leftToTakeOff
+                        )
+                )
+            ) { }
+        }
+    }
+
     // Fungible required cargo (plain stackables, or quality/health-tracked items matched by
     // ThingDefCountWithRequirements.Matches's def+stuff+quality/hitpoints bucket) doesn't need the
     // specific Thing that was sold - only enough of a matching stack. If the colony still holds
@@ -862,7 +1040,8 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     // naturally reports those as unsubstitutable without special-casing them.
     //
     // Candidates are capped to each stack's spare capacity (stackCount minus whatever's already
-    // reserved against that same reference via ReservedCountFor) so a substitute can never
+    // reserved against that same reference via ReservedCountFor, and minus what's sold from it,
+    // since a hauling job claiming sold stock releases its reservation) so a substitute can never
     // double-claim stock this trade already committed elsewhere. Stock already physically split
     // off and in transit toward the shuttle (Utils.ThingsCarriedTowardTransporter) is excluded
     // entirely rather than capped: it's always a fragment of an already-recorded sale, and
@@ -881,7 +1060,13 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         var sendableItems = SellableColonyItems(map, tradeShip)
             .Where(candidate => candidate.def == thing.def && reachable(candidate))
             .Select(candidate =>
-                (candidate, spareCount: candidate.stackCount - ReservedCountFor(candidate))
+                (
+                    candidate,
+                    spareCount: Math.Min(
+                        candidate.stackCount - ReservedCountFor(candidate),
+                        UnsoldCount(candidate)
+                    )
+                )
             );
 
         var allocation = AllocateSubstitutes(
@@ -898,15 +1083,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
 
         foreach (var (candidate, count) in allocation)
         {
-            var existing = thingsSoldToTrader.FirstOrDefault(t => t.thing == candidate);
-            if (existing != null)
-            {
-                existing.Count += count;
-            }
-            else
-            {
-                thingsSoldToTrader.Add(new(candidate, count));
-            }
+            AddSaleRecord(candidate, count);
             AddReservation(candidate, count);
         }
         return true;
@@ -967,19 +1144,6 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         }
 
         return remaining <= 0 ? allocation : null;
-    }
-
-    private bool ReduceRequiredCargoFor(Thing thing, int count)
-    {
-        var leftToTakeOff = count;
-        var reduced = ReduceRequiredCargo(thing, ref leftToTakeOff);
-        if (!reduced)
-        {
-            RealisticOrbitalTradeMod.Instance.LogWarning(
-                $"Destroyed {thing} was tracked as sold to the trader, but no matching required-cargo entry was found to reduce. The deal's need for it was likely already covered by other stock, so this isn't treated as an actual loss."
-            );
-        }
-        return reduced;
     }
 
     /// <summary>

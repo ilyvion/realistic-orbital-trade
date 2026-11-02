@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed renegotiating a sale of several identical items with quality or condition, such as weapons, down to fewer leaving the extras on the shuttle for free, the sale's records out of step, and items that were no longer sold still reserved.
 - Fixed renegotiating away a sold minified item, such as packed furniture, leaving it on the shuttle's required cargo, so the shuttle kept waiting for it and an error was logged.
 - Fixed a failed or cancelled trade sometimes losing the sold goods without payment, when it ended just as a shuttle landed or took off, or while one of its shuttles was still on the way. The shuttle now always unloads and leaves empty.
+- Fixed losing the rest of a partly loaded stack of sold goods also counting the units already loaded or being carried to the shuttle as lost. That overstated the loss, could stop spare stock from replacing it, and left the loaded units unpaid for.
+- Fixed spare stock replacing lost sold goods being taken from goods already sold in the same trade, which left the shuttle short without asking you to renegotiate.
 
 ## [0.16.0] - 2026-10-31
 

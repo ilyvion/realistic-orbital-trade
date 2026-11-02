@@ -6,7 +6,7 @@ Replaces vanilla's instant orbital trading with a physical flow: accepting a dea
 
 - `Source/RealisticOrbitalTrade/` — the mod. `Patch/` holds the Harmony patches, `Core/` the trade state (`TradeAgreement`, `TradeShipData`, `Settings`), `Quest/` the quest nodes and parts, `Comps/`, `Jobs/` and `WorkGivers/` the shuttle loading logic.
 - `Source/RealisticOrbitalTrade.Tests/` — DevTools tests (`internal sealed` fixtures, `InternalsVisibleTo("RealisticOrbitalTrade.Tests")`). The project is empty on 1.4 and 1.5; tests only exist for 1.6 and 1.7.
-- Supported versions: 1.4, 1.5, 1.6, 1.7. Build each with `.vscode/build.sh <version>`.
+- Supported versions: 1.4, 1.5, 1.6, 1.7. Build each with `OBJ_DIR=obj/agent .vscode/build.sh <version>`.
 
 ### Trade flow
 
@@ -29,4 +29,4 @@ Replaces vanilla's instant orbital trading with a physical flow: accepting a dea
 - **Assert on things, not counters:**
     - `TradeShip.CountHeldOf` doesn't include stacks added by `QuestPart_TransferItemsToTrader`; sum `TradeShip.Goods` stack counts by def instead.
     - `Map.resourceCounter` only counts items in storage; loose items read as 0. Sum `Map.listerThings.ThingsOfDef(def)` stack counts instead.
-- **Running:** `gameId` is `RealisticOrbitalTrade`; the game runs 1.7 unless `launchInputs` adds `"rimworldVersion": "1.6"`. Find / Trade tests run under the `FindTrade` plan, Bulk Load ones under `BulkLoad`, Hauler's Dream ones under `HaulersDream`. Rebuild with `.vscode/build.sh <version>` before each relaunch, since the game loads the built mod.
+- **Running:** `gameId` is `RealisticOrbitalTrade`; the game runs 1.7 unless `launchInputs` adds `"rimworldVersion": "1.6"`. Find / Trade tests run under the `FindTrade` plan, Bulk Load ones under `BulkLoad`, Hauler's Dream ones under `HaulersDream`. Each launch rebuilds and installs the mod.
