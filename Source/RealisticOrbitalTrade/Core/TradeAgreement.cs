@@ -1244,15 +1244,16 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                 ) || reduced;
         }
 
+        var isRequirement = IsRequirementFor(thing);
         foreach (var ship in ships)
         {
             if (leftToTakeOff <= 0)
             {
                 break;
             }
-            reduced |= ThingDefCountWithRequirements.TryReduceRequiredCount(
+            reduced |= ThingDefCountWithRequirements.TryReduceRequiredCountWhere(
                 ship.shipThing.TryGetComp<CompTradeShuttle>().requiredSpecificItems,
-                thing,
+                isRequirement,
                 ref leftToTakeOff
             );
         }
@@ -1800,13 +1801,30 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         return Patch.Rimworld_Dialog_Trade_DoWindowContents.ShuttleMassCapacity - required;
     }
 
-    private static int RequiredCountOf(TransportShip ship, Thing thing) =>
-        thing.HasRequirements()
-            ? ship
-                .shipThing.TryGetComp<CompTradeShuttle>()
-                .requiredSpecificItems.Where(r => r.def == thing.GetInnerIfMinified().def)
-                .Sum(r => r.count)
-            : ship.ShuttleComp.requiredItems.Where(r => r.ThingDef == thing.def).Sum(r => r.Count);
+    /// <summary>
+    /// How much <paramref name="ship"/> requires of the goods on <paramref name="row"/>, leaving
+    /// out what it requires of the same item on other rows.
+    /// </summary>
+    private int RequiredCountOfRow(TransportShip ship, Tradeable row)
+    {
+        if (!MinifiedFormOf(row.AnyThing).HasRequirements())
+        {
+            return ship
+                .ShuttleComp.requiredItems.Where(r => r.ThingDef == row.ThingDef)
+                .Sum(r => r.Count);
+        }
+
+        List<Func<ThingDefCountWithRequirements, bool>> rowRequirements =
+        [
+            .. row.thingsColony.Select(IsRequirementFor),
+        ];
+        return ship
+            .shipThing.TryGetComp<CompTradeShuttle>()
+            .requiredSpecificItems.Where(r =>
+                rowRequirements.Any(isRequirement => isRequirement(r))
+            )
+            .Sum(r => r.count);
+    }
 
     // Set while IsToTraderDepartureCleared asks each shuttle whether it's loaded, since that ask
     // routes back through the shuttle's own departure check.
@@ -2382,7 +2400,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                                             l.ship,
                                             l.things,
                                             loaded: l.things.Sum(t => t.stackCount),
-                                            required: RequiredCountOf(l.ship, tradeable.AnyThing)
+                                            required: RequiredCountOfRow(l.ship, tradeable)
                                         )
                                     )
                                     .OrderByDescending(l => l.loaded - l.required)

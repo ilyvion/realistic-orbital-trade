@@ -266,6 +266,91 @@ internal sealed class SplitSaleRequiredCargoTests
         );
     }
 
+    // The first shuttle also requires the other row's items, so counting them as its requirement
+    // for the reduced row would hide what it has spare.
+    private static IEnumerator ExpectAnotherRowDoesNotHideSpareGoods(
+        Action<List<Thing>> makeAnotherRow
+    )
+    {
+        var pistol = DefDatabase<ThingDef>.GetNamed("Gun_Autopistol");
+        // A trader that doesn't deal in pistols shows them on a row regardless of their condition.
+        using var scene = new TradeScene(Find.CurrentMap, traderKind: "Orbital_CombatSupplier");
+        scene.LimitShuttleCapacity(4f);
+        scene.PlaceOnMap(pistol, 6);
+        scene.StopColonistsHauling();
+        var pistols = scene.Map.listerThings.ThingsOfDef(pistol).ToList();
+        foreach (var thing in pistols)
+        {
+            thing.TryGetComp<CompQuality>().SetQuality(QualityCategory.Good, null);
+        }
+        var reducedRow = pistols.Take(4).ToList();
+        var otherRow = pistols.Skip(4).ToList();
+        makeAnotherRow(otherRow);
+
+        yield return scene.SellEveryRowAndWaitForLanding(pistol);
+        var ships = scene.TradeAgreement!.ToTraderTransportShips.ToList();
+        Expect.AreEqual(2, ships.Count, "The sale wasn't split across two shuttles");
+        var comps = ships.Select(ship => ship.shipThing.TryGetComp<CompTradeShuttle>()).ToList();
+        var requirements = comps.SelectMany(comp => comp.requiredSpecificItems).ToList();
+        var reducedRequirement = requirements.First(item => item.Matches(reducedRow[0]));
+        var otherRequirement = requirements.First(item => item.Matches(otherRow[0]));
+        comps[0].requiredSpecificItems =
+        [
+            reducedRequirement.WithCount(2),
+            otherRequirement.WithCount(2),
+        ];
+        comps[1].requiredSpecificItems = [reducedRequirement.WithCount(2)];
+        for (var i = 0; i < reducedRow.Count; i++)
+        {
+            reducedRow[i].DeSpawn();
+            _ = ships[i < 2 ? 0 : 1].TransporterComp.innerContainer.TryAdd(reducedRow[i]);
+        }
+
+        scene.RenegotiateRowOf(reducedRow[0], 1);
+
+        Expect.AreEqual(3, scene.CurrentSale!.Count, "The renegotiation wasn't accepted");
+        Expect.AreEqual(
+            1,
+            ships.Sum(ship => ship.TransporterComp.innerContainer.Count(reducedRow.Contains)),
+            "The wrong amount stayed aboard"
+        );
+        ExpectEachShuttleRequiresWhatItHasAboard(
+            ships,
+            ship =>
+                ship.shipThing.TryGetComp<CompTradeShuttle>()
+                    .requiredSpecificItems.Where(item => item.Matches(reducedRow[0]))
+                    .Sum(item => item.count),
+            ship => ship.TransporterComp.innerContainer.Count(reducedRow.Contains)
+        );
+        Expect.AreEqual(
+            2,
+            comps[0]
+                .requiredSpecificItems.Where(item => item.Matches(otherRow[0]))
+                .Sum(item => item.count),
+            "Reducing one row changed what's required of another"
+        );
+    }
+
+    [Test]
+    public static IEnumerator ARowOfAnotherQualityDoesNotHideAShuttlesSpareGoods() =>
+        ExpectAnotherRowDoesNotHideSpareGoods(otherRow =>
+        {
+            foreach (var thing in otherRow)
+            {
+                thing.TryGetComp<CompQuality>().SetQuality(QualityCategory.Normal, null);
+            }
+        });
+
+    [Test]
+    public static IEnumerator ARowInAnotherConditionDoesNotHideAShuttlesSpareGoods() =>
+        ExpectAnotherRowDoesNotHideSpareGoods(otherRow =>
+        {
+            foreach (var thing in otherRow)
+            {
+                thing.HitPoints = thing.MaxHitPoints / 2;
+            }
+        });
+
     // B6
 
     [Test]

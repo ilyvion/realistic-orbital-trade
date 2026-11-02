@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed renegotiating highlighting a healthy row of sold goods because a differently damaged item of the same kind, sold on another row, had changed condition.
 - Fixed a sale split across several shuttles reporting goods as out of reach, or not, based on whichever shuttle checked last, when colonists could get to one shuttle but not another. Each shuttle now reports only what the colonists who can get to it can reach.
 - Fixed a trade shuttle on a map that isn't a player home giving the wrong reason for sold goods lying outside the home area and outside any storage. They now read 'outside the home area', as they do on a home map.
+- Fixed renegotiating one row of goods split across several shuttles down to fewer going wrong when another row held the same item in a different quality or condition. A shuttle could keep goods it no longer needed while another waited for them, and the reduction could come off the other row's goods.
 
 ## [0.16.0] - 2026-10-31
 

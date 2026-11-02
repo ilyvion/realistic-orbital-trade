@@ -909,6 +909,37 @@ internal sealed class TradeScene : IDisposable
         }
     }
 
+    // Renegotiates the row holding this thing down to this many sold, leaving every other row of
+    // the deal as agreed.
+    internal void RenegotiateRowOf(Thing rowThing, int newCount)
+    {
+        var sale = CurrentSale!;
+        var agreement = TradeAgreement!;
+        Utils.BeginRenegotiation(agreement);
+        agreement.tradeShip.TryOpenComms(agreement.negotiator);
+        var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();
+        Expect.IsNotNull(dialog, "Renegotiating didn't reopen the trade dialog");
+        if (dialog == null)
+        {
+            Utils.EndRenegotiation();
+            return;
+        }
+
+        var row = TradeSession.deal.AllTradeables.FirstOrDefault(t =>
+            t.thingsColony.Contains(rowThing)
+        );
+        Expect.IsNotNull(row, $"{rowThing.LabelCap} isn't on any row of the renegotiation");
+        if (row == null)
+        {
+            dialog.Close(doCloseSound: false);
+            return;
+        }
+
+        var soldBefore = -row.CountToTransfer;
+        sale.SilverOwed = TradeInOpenDialog(dialog, row, -newCount);
+        sale.Count += newCount - soldBefore;
+    }
+
     // Makes the trader leave this many ticks from now, so the shuttles' departure timer, which
     // follows it, runs out within the test. Call before selling.
     internal void ShortenTraderStay(int ticks) =>

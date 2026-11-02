@@ -1049,6 +1049,32 @@ internal class ThingDefCountWithRequirements : IExposable
         var thingDefCount =
             requiredSpecificItems.FirstOrDefault(t => t.Matches(thing))
             ?? requiredSpecificItems.FirstOrDefault(t => t.MatchesIgnoringHitPoints(thing));
+        return TryReduceEntry(requiredSpecificItems, thingDefCount, ref leftToTakeOff);
+    }
+
+    /// <summary>
+    /// Reduces the first entry in <paramref name="requiredSpecificItems"/> that
+    /// <paramref name="isRequirement"/> selects by <paramref name="leftToTakeOff"/>, removing the
+    /// entry entirely if its count would be fully consumed.
+    /// </summary>
+    /// <returns><see langword="false"/> if no entry was selected.</returns>
+    internal static bool TryReduceRequiredCountWhere(
+        List<ThingDefCountWithRequirements> requiredSpecificItems,
+        Func<ThingDefCountWithRequirements, bool> isRequirement,
+        ref int leftToTakeOff
+    ) =>
+        TryReduceEntry(
+            requiredSpecificItems,
+            requiredSpecificItems.FirstOrDefault(isRequirement),
+            ref leftToTakeOff
+        );
+
+    private static bool TryReduceEntry(
+        List<ThingDefCountWithRequirements> requiredSpecificItems,
+        ThingDefCountWithRequirements? thingDefCount,
+        ref int leftToTakeOff
+    )
+    {
         if (thingDefCount == null)
         {
             return false;
