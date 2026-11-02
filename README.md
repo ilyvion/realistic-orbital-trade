@@ -52,11 +52,11 @@ Mod compatibility is probably generally good, but there might be issues with mod
 
 Select the shuttle first: its inspect text and Contents tab list anything that can't currently be loaded and why, and the same goods are highlighted when you renegotiate. A shuttle that's fully loaded in a sale split across several shuttles waits for the others, so check those too.
 
-First, make sure the items you're trying to sell are in the colony's home area. The code used by shuttles to find sendable items uses the same logic as the code for forming a caravan does for finding valid items, which has the same requirement. This is a vanilla behavior that I'm not particularly interested in modifying.
+First, make sure the items you're trying to sell are in the colony's home area or in storage. The code used by shuttles to find sendable items uses the same logic as the code visiting traders use to find what they can buy from the colony, which has the same requirement. This is a vanilla behavior that I'm not particularly interested in modifying.
 
 Items sold to a trader are protected from other colony jobs the moment the deal is struck, so colonists shouldn't automatically eat, wear, or craft with something that's already been sold before a hauler gets around to loading it. That protection doesn't apply retroactively to a trade that was already in progress when you update the mod, though, and it can't stop an item from disappearing some other way (destroyed, stolen in a raid, etc.). If a required item is no longer available, right-click the shuttle to renegotiate the trade and remove it from the deal instead of failing the trade.
 
-Finally, make sure items are stored safely so they don't deteriorate too much. If you sold an item at 50% and it's now at 48%, that's not quite the item you promised to the trader anymore, and the shuttle won't accept it. The 'item condition matching tolerance' setting (2% by default) allows a small amount of wear and tear before this becomes a problem.
+Finally, make sure items are stored safely so they don't deteriorate too much. If you sold an item at 50 of its 100 hit points and it's now at 40, that's not quite the item you promised to the trader anymore, and the shuttle won't accept it. The 'item condition matching tolerance' setting (2% by default) allows a small amount of wear and tear before this becomes a problem: an item's hit points can drift by that percentage of its maximum, or by 5 hit points if that's more.
 
 If all else fails, a 'Force loading complete' button appears on the shuttle in god mode. It sends all of the trade's shuttles off with whatever they hold, the colony keeps the rest, and the agreed payment still arrives.
 
