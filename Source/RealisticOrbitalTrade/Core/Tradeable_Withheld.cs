@@ -114,6 +114,13 @@ internal class Tradeable_Withheld : Tradeable
     internal static Dictionary<Thing, int> StacksClaimedByOtherTrades(TradeAgreement except) =>
         StacksClaimedByTrades(OtherAgreements(except));
 
+    /// <summary>
+    /// How much of each colony stack <paramref name="agreement"/> has reserved, or a hauler loading
+    /// one of its shuttles has claimed and not yet deposited.
+    /// </summary>
+    internal static Dictionary<Thing, int> StacksClaimedBy(TradeAgreement agreement) =>
+        StacksClaimedByTrades([agreement]);
+
     private static Tradeable WithWithheld(
         Tradeable tradeable,
         int withheldCount,

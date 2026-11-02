@@ -1,9 +1,10 @@
 using DevTools.Testing;
+using Verse.AI;
 
 namespace RealisticOrbitalTrade.Tests;
 
 // What can stand in for a destroyed sold stack: stock nothing else needs, and enough of it to cover
-// what the shuttles would otherwise go without.
+// what the shuttles would otherwise go without. Sold stock the shuttles still need stays protected.
 [TestFixture(TestType.Playing)]
 internal sealed class SubstituteStockEndToEndTests
 {
@@ -239,5 +240,122 @@ internal sealed class SubstituteStockEndToEndTests
         Expect.IsTrue(agreement.RenegotiationRequired, "A real shortage went unreported");
         Expect.AreEqual(45, agreement.lostSoldItems[0].count, "The loss has the wrong size");
         Expect.AreEqual(75, Required(agreement), "Required cargo fell by the wrong amount");
+    }
+
+    // The stacks are far enough apart that the walls around one don't replace the other.
+    private static IEnumerator SellTwoStacks(TradeScene scene)
+    {
+        scene.PlaceOnMap(Steel, FullStack);
+        scene.PlaceOnMap(Steel, FullStack, new IntVec3(-4, 0, 0));
+        scene.StopColonistsHauling();
+        yield return scene.SellAndWaitForLanding(Steel, FullStack * 2);
+        Expect.AreEqual(2, scene.TradeAgreement!.thingsSoldToTrader.Count);
+    }
+
+    private static void ExpectProtected(TradeScene scene, TradeAgreement agreement, Thing stack)
+    {
+        Expect.AreEqual(FullStack, agreement.ReservedCountFor(stack), "The stock isn't reserved");
+        Expect.IsFalse(scene.SpawnPawn().CanReserve(stack), "Another job can take the stock");
+    }
+
+    // Goods loaded from elsewhere release the first sold stack's reservation, as what's left to
+    // load no longer needs it. Destroying the other stack makes that first stack needed again.
+    [Test]
+    public static IEnumerator SoldStockCoveringADestroyedStackIsProtected()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellTwoStacks(scene);
+        var agreement = scene.TradeAgreement!;
+        var sale = scene.CurrentSale!;
+        var covering = agreement.thingsSoldToTrader[0].thing;
+        var destroyed = agreement.thingsSoldToTrader[1].thing;
+        scene.PlaceOnMap(Steel, FullStack, SpareSteelOffset);
+        var spare = scene
+            .Map.listerThings.ThingsOfDef(Steel)
+            .First(stack => stack != covering && stack != destroyed);
+        _ = agreement.toTraderTransportShip!.TransporterComp.innerContainer.TryAdd(
+            spare.SplitOff(FullStack)
+        );
+        agreement.ReleaseReservationsBeyondNeed();
+        Expect.AreEqual(0, agreement.ReservedCountFor(covering), "Loading released nothing");
+
+        destroyed.Destroy();
+
+        Expect.IsFalse(agreement.RenegotiationRequired, "A covered loss forced a renegotiation");
+        Expect.IsEmpty(agreement.lostSoldItems);
+        ExpectProtected(scene, agreement, covering);
+
+        scene.ResumeColonistsHauling();
+        yield return scene.WaitForQuestToEnd();
+
+        Expect.AreEqual(QuestState.EndedSuccess, sale.Quest?.State, "Trade quest didn't succeed");
+        Expect.AreEqual(sale.TraderCountBefore + (FullStack * 2), scene.HeldByTrader(Steel));
+        Expect.AreEqual(0, scene.CountOnMap(Steel), "The covering stock wasn't loaded");
+    }
+
+    // A hauler claiming spare stock releases a sold stack's reservation in the same way. The loss
+    // then takes the spare stock as a substitute, which leaves all that remains on the map needed.
+    [Test]
+    public static IEnumerator SoldStockBesideASubstituteIsProtected()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellTwoStacks(scene);
+        var agreement = scene.TradeAgreement!;
+        var covering = agreement.thingsSoldToTrader[0].thing;
+        var destroyed = agreement.thingsSoldToTrader[1].thing;
+        scene.PlaceOnMap(Steel, FullStack, SpareSteelOffset);
+        var spare = scene
+            .Map.listerThings.ThingsOfDef(Steel)
+            .First(stack => stack != covering && stack != destroyed);
+        scene.WallOff(covering);
+        scene.WallOff(destroyed);
+
+        // Long enough for the shuttle's periodic check to add the new stack to its load list.
+        yield return scene.TickFor(LoadListCheckTicks);
+        yield return StartLoading(scene, scene.Negotiator, agreement.toTraderTransportShip!);
+        Expect.IsTrue(HaulerClaims(scene.Negotiator, spare), "The hauler didn't claim the spare");
+        Expect.AreEqual(0, agreement.ReservedCountFor(covering), "The claim released nothing");
+
+        destroyed.Destroy();
+
+        Expect.IsFalse(agreement.RenegotiationRequired, "A covered loss forced a renegotiation");
+        ExpectProtected(scene, agreement, covering);
+    }
+
+    [Test]
+    public static IEnumerator SoldStockLeftAfterALossIsProtected()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellTwoStacks(scene);
+        var agreement = scene.TradeAgreement!;
+        var left = agreement.thingsSoldToTrader[0].thing;
+        var destroyed = agreement.thingsSoldToTrader[1].thing;
+        _ = agreement.ReduceReservation(left, FullStack);
+
+        destroyed.Destroy();
+
+        Expect.AreEqual(FullStack, agreement.lostSoldItems[0].count, "The loss has the wrong size");
+        Expect.AreEqual(FullStack, Required(agreement), "Required cargo fell by the wrong amount");
+        ExpectProtected(scene, agreement, left);
+    }
+
+    // A claim holds a real reservation of its own, which protection must not overlap.
+    [Test]
+    public static IEnumerator SoldStockThisTradesOwnHaulerClaimedIsNotReservedAgain()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellTwoStacks(scene);
+        var agreement = scene.TradeAgreement!;
+        var claimed = agreement.thingsSoldToTrader[0].thing;
+        var destroyed = agreement.thingsSoldToTrader[1].thing;
+        scene.WallOff(destroyed);
+
+        yield return StartLoading(scene, scene.Negotiator, agreement.toTraderTransportShip!);
+        Expect.IsTrue(HaulerClaims(scene.Negotiator, claimed), "The hauler didn't claim the stack");
+
+        destroyed.Destroy();
+
+        Expect.AreEqual(FullStack, Required(agreement), "Required cargo fell by the wrong amount");
+        Expect.AreEqual(0, agreement.ReservedCountFor(claimed), "The claimed stock was reserved");
     }
 }

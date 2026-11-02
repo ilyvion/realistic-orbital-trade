@@ -856,25 +856,22 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
 
                 // Nothing is lost when the deal's need for this stack is already covered by other
                 // stock, which happens because hauling treats same-def stacks as fungible (see
-                // ReconcileReservation).
-                if (lostCount <= 0)
+                // ReconcileReservation). A substitute leaves required cargo untouched too, since
+                // its count was already covered by it, see TrySubstituteFor.
+                if (lostCount > 0 && !TrySubstituteFor(thing, lostCount))
+                {
+                    ReduceRequiredCargoStillToLoad(thing, stillToLoad, lostCount);
+                    actualShortfall = true;
+                    lostItem = LostTradeItemRecord.ForThing(thing, lostCount);
+                }
+
+                ProtectSoldStockStillToLoad(thing, sameGoods);
+
+                if (!actualShortfall)
                 {
                     CheckAutoloadOnAllShuttles();
                     return;
                 }
-
-                if (TrySubstituteFor(thing, lostCount))
-                {
-                    // Required cargo is left untouched - the substitute's count was already
-                    // covered by it, see TrySubstituteFor - so autoload just needs re-running to
-                    // pick up the newly-recorded stack(s) instead of the destroyed one.
-                    CheckAutoloadOnAllShuttles();
-                    return;
-                }
-
-                ReduceRequiredCargoStillToLoad(thing, stillToLoad, lostCount);
-                actualShortfall = true;
-                lostItem = LostTradeItemRecord.ForThing(thing, lostCount);
             }
         }
 
@@ -978,15 +975,56 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     /// from stacks that haven't left for a shuttle. A hauled-from stack holds less than its record
     /// says, so each counts for no more than what's left of it.
     /// </summary>
-    private int SoldStockLeftInColony(Func<Thing, bool> sameGoods)
+    private int SoldStockLeftInColony(Func<Thing, bool> sameGoods) =>
+        SoldStacksLeftInColony(sameGoods).Sum(stack => stack.count);
+
+    private List<(Thing stack, int count)> SoldStacksLeftInColony(Func<Thing, bool> sameGoods)
     {
         var inFlight = ToTraderTransportShips.SelectMany(AboardOrCarriedTo).ToHashSet();
-        return thingsSoldToTrader
-            .Where(sold =>
-                !IsSoldThingLost(sold) && !inFlight.Contains(sold.thing) && sameGoods(sold.thing)
-            )
-            .GroupBy(sold => sold.thing)
-            .Sum(stack => Math.Min(stack.Sum(sold => sold.Count), stack.Key.stackCount));
+        return
+        [
+            .. thingsSoldToTrader
+                .Where(sold =>
+                    !IsSoldThingLost(sold)
+                    && !inFlight.Contains(sold.thing)
+                    && sameGoods(sold.thing)
+                )
+                .GroupBy(sold => sold.thing)
+                .Select(stack =>
+                    (stack.Key, Math.Min(stack.Sum(sold => sold.Count), stack.Key.stackCount))
+                ),
+        ];
+    }
+
+    /// <summary>
+    /// Reserves sold stock left in the colony for what the shuttles still have to load beyond what
+    /// this trade's reservations and hauling claims already cover. Hauling releases reservations
+    /// from whichever of a row's stacks comes first, so losing the stack still reserved can leave
+    /// the stock that's now needed with none.
+    /// </summary>
+    private void ProtectSoldStockStillToLoad(Thing thing, Func<Thing, bool> sameGoods)
+    {
+        var inFlight = ToTraderTransportShips.SelectMany(AboardOrCarriedTo).ToHashSet();
+        var claimed = Tradeable_Withheld.StacksClaimedBy(this);
+        int claimedFrom(Thing stack)
+        {
+            return Math.Min(claimed.GetValueOrDefault(stack), stack.stackCount);
+        }
+
+        var unprotected =
+            ToTraderTransportShips.Sum(ship => StillToLoadOnto(ship, thing, sameGoods))
+            - claimed
+                .Keys.Where(stack => !inFlight.Contains(stack) && sameGoods(stack))
+                .Sum(claimedFrom);
+        foreach (var (stack, count) in SoldStacksLeftInColony(sameGoods))
+        {
+            var toProtect = Math.Min(unprotected, count - claimedFrom(stack));
+            if (toProtect > 0)
+            {
+                AddReservation(stack, toProtect);
+                unprotected -= toProtect;
+            }
+        }
     }
 
     /// <summary>
