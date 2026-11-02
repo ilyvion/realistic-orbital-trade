@@ -170,6 +170,119 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         Expect.AreEqual(1, shortfall.Item.count);
     }
 
+    // Two rows of parkas, one recorded intact and listed first, the other recorded nearly destroyed.
+    private static (
+        ThingDefCountWithRequirements intact,
+        ThingDefCountWithRequirements damaged
+    ) IntactAndDamagedRequirements()
+    {
+        var def = RimWorld.ThingDefOf.Apparel_Parka;
+        return (
+            HealthTrackedRequirement(def, MakeThing(def, RimWorld.ThingDefOf.Cloth)),
+            HealthTrackedRequirement(def, MakeThing(def, RimWorld.ThingDefOf.Cloth, hitPoints: 1))
+        );
+    }
+
+    private static Thing MakeDamagedParka() =>
+        MakeThing(RimWorld.ThingDefOf.Apparel_Parka, RimWorld.ThingDefOf.Cloth, hitPoints: 1);
+
+    [Test]
+    public static void MissingItemIsNotExplainedByStockHaulableForAnotherRequirement()
+    {
+        var (intact, damaged) = IntactAndDamagedRequirements();
+
+        var shortfall = new RequiredItemShortfallCalculator(
+            [MakeDamagedParka()],
+            _ => false,
+            _ => true,
+            () => []
+        )
+            .Compute([new([intact, damaged], [], [])])
+            .Single()
+            .Single();
+
+        Expect.AreEqual(RequiredItemShortfallReason.NotFound, shortfall.Reason);
+    }
+
+    [Test]
+    public static void MissingItemIsNotExplainedByForbiddenStockOfALaterRequirement()
+    {
+        var (intact, damaged) = IntactAndDamagedRequirements();
+
+        var shortfalls = new RequiredItemShortfallCalculator(
+            [MakeDamagedParka()],
+            _ => true,
+            _ => true,
+            () => []
+        )
+            .Compute([new([intact, damaged], [], [])])
+            .Single();
+
+        Expect.AreEqual(2, shortfalls.Count);
+        Expect.AreEqual(
+            1,
+            shortfalls.Count(s => s.Reason == RequiredItemShortfallReason.Forbidden)
+        );
+        Expect.AreEqual(1, shortfalls.Count(s => s.Reason == RequiredItemShortfallReason.NotFound));
+    }
+
+    [Test]
+    public static void MissingItemIsNotExplainedByStockOutsideHomeOfALaterRequirement()
+    {
+        var (intact, damaged) = IntactAndDamagedRequirements();
+        List<Thing> outsideHome = [MakeDamagedParka()];
+
+        var shortfalls = new RequiredItemShortfallCalculator(
+            [],
+            _ => false,
+            _ => true,
+            () => outsideHome
+        )
+            .Compute([new([intact, damaged], [], [])])
+            .Single();
+
+        Expect.AreEqual(2, shortfalls.Count);
+        Expect.AreEqual(
+            1,
+            shortfalls.Count(s => s.Reason == RequiredItemShortfallReason.OutsideHome)
+        );
+        Expect.AreEqual(1, shortfalls.Count(s => s.Reason == RequiredItemShortfallReason.NotFound));
+    }
+
+    [Test]
+    public static void MissingItemIsNotExplainedByStockClaimedForAnotherShuttle()
+    {
+        var (intact, damaged) = IntactAndDamagedRequirements();
+
+        var shortfalls = new RequiredItemShortfallCalculator(
+            [MakeDamagedParka()],
+            _ => false,
+            _ => true,
+            () => []
+        ).Compute([new([intact], [], []), new([damaged], [], [])]);
+
+        Expect.AreEqual(RequiredItemShortfallReason.NotFound, shortfalls[0].Single().Reason);
+        Expect.IsEmpty(shortfalls[1]);
+    }
+
+    [Test]
+    public static void DamagedStockNoOtherRequirementClaimsStillExplainsAMissingItem()
+    {
+        var (intact, damaged) = IntactAndDamagedRequirements();
+
+        var shortfall = new RequiredItemShortfallCalculator(
+            [MakeDamagedParka(), MakeDamagedParka()],
+            _ => false,
+            _ => true,
+            () => []
+        )
+            .Compute([new([intact, damaged], [], [])])
+            .Single()
+            .Single();
+
+        Expect.AreEqual(RequiredItemShortfallReason.ConditionChanged, shortfall.Reason);
+    }
+
     [Test]
     public static void ZeroCountNeverMatches()
     {

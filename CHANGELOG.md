@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed renegotiating a sale split across several shuttles down to fewer goods leaving one shuttle waiting for more while another held goods it no longer needed. The trade could stall, or the shuttles could leave with more than the trader was paying for.
 - Fixed spare stock replacing lost sold goods being taken from goods already sold to another trader, which left one of the trades short without asking you to renegotiate.
 - Fixed sold goods losing their protection from other colony jobs when another sold stack was destroyed and they were needed to make up for it, so colonists could use them and leave the shuttle short.
+- Fixed a missing sold item reading 'condition changed' on a trade shuttle when the only similar item left was needed for another row of the same sale. It now reads 'not found'.
 
 ## [0.16.0] - 2026-10-31
 

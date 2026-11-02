@@ -153,16 +153,20 @@ internal sealed class RequiredItemShortfallCalculator(
                     UnclaimedOutsideHome()
                 );
             }
-            if (requirement.Needed > 0)
-            {
-                into.Add(
+        }
+
+        // Only stock no requirement has claimed can explain what's still missing, so this waits
+        // until every requirement has claimed its share.
+        foreach (var requirement in requirements.Where(r => r.Needed > 0))
+        {
+            shortfalls[requirement.Shuttle]
+                .Add(
                     new(
                         requirement.ItemWithCount(requirement.Needed),
                         ReasonForStockNotFound(requirement),
                         requirement.MatchesByDefOnly
                     )
                 );
-            }
         }
         return shortfalls;
     }
@@ -284,7 +288,7 @@ internal sealed class RequiredItemShortfallCalculator(
     }
 
     private RequiredItemShortfallReason ReasonForStockNotFound(Requirement requirement) =>
-        colony.Concat(itemsOutsideHome()).Any(requirement.MatchesOtherCondition)
+        unclaimed.Any(stock => stock.Value > 0 && requirement.MatchesOtherCondition(stock.Key))
             ? RequiredItemShortfallReason.ConditionChanged
             : RequiredItemShortfallReason.NotFound;
 }
