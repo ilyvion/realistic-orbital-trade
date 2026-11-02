@@ -151,6 +151,85 @@ internal sealed class ComputeShortfallsTests
     }
 
     [Test]
+    public static void OnlyTheAmountOutsideHomeIsReportedAsOutsideHome()
+    {
+        var def = NewDef();
+
+        var shortfalls = ComputeGeneric(def, 10, outsideHome: [NewThing(def, 1)]);
+
+        Expect.AreEqual(2, shortfalls.Count);
+        ExpectShortfall(shortfalls[0], RequiredItemShortfallReason.OutsideHome, 1);
+        ExpectShortfall(shortfalls[1], RequiredItemShortfallReason.NotFound, 9);
+    }
+
+    [Test]
+    public static void OnlyTheAmountOfASpecificItemOutsideHomeIsReportedAsOutsideHome()
+    {
+        var def = NewDef();
+
+        var shortfalls = Compute([Specific(def, 10)], outsideHome: [NewThing(def, 1)]).Single();
+
+        Expect.AreEqual(2, shortfalls.Count);
+        ExpectShortfall(shortfalls[0], RequiredItemShortfallReason.OutsideHome, 1);
+        ExpectShortfall(shortfalls[1], RequiredItemShortfallReason.NotFound, 9);
+    }
+
+    [Test]
+    public static void StacksOutsideHomeAreAddedUp()
+    {
+        var def = NewDef();
+
+        var shortfalls = ComputeGeneric(def, 10, outsideHome: [NewThing(def, 3), NewThing(def, 4)]);
+
+        Expect.AreEqual(2, shortfalls.Count);
+        ExpectShortfall(shortfalls[0], RequiredItemShortfallReason.OutsideHome, 7);
+        ExpectShortfall(shortfalls[1], RequiredItemShortfallReason.NotFound, 3);
+    }
+
+    [Test]
+    public static void MoreStockOutsideHomeThanNeededOnlyReportsTheNeededAmount()
+    {
+        var def = NewDef();
+
+        var shortfall = ComputeGeneric(def, 5, outsideHome: [NewThing(def, 20)]).Single();
+
+        ExpectShortfall(shortfall, RequiredItemShortfallReason.OutsideHome, 5);
+    }
+
+    [Test]
+    public static void StockOutsideHomeOnlyExplainsWhatForbiddenStockDoesnt()
+    {
+        var def = NewDef();
+
+        var shortfalls = ComputeGeneric(
+            def,
+            10,
+            colony: [NewThing(def, 3)],
+            outsideHome: [NewThing(def, 2)],
+            isForbidden: _ => true
+        );
+
+        Expect.AreEqual(3, shortfalls.Count);
+        ExpectShortfall(shortfalls[0], RequiredItemShortfallReason.Forbidden, 3);
+        ExpectShortfall(shortfalls[1], RequiredItemShortfallReason.OutsideHome, 2);
+        ExpectShortfall(shortfalls[2], RequiredItemShortfallReason.NotFound, 5);
+    }
+
+    [Test]
+    public static void StockOutsideHomeIsOnlyCountedOnceAcrossShuttles()
+    {
+        var def = NewDef();
+
+        var shortfalls = Compute(
+            [Generic(def, 20), Generic(def, 20)],
+            outsideHome: [NewThing(def, 20)]
+        );
+
+        ExpectShortfall(shortfalls[0].Single(), RequiredItemShortfallReason.OutsideHome, 20);
+        ExpectShortfall(shortfalls[1].Single(), RequiredItemShortfallReason.NotFound, 20);
+    }
+
+    [Test]
     public static void CoveredRequirementIsFineWithMoreStockOutsideHome()
     {
         var def = NewDef();

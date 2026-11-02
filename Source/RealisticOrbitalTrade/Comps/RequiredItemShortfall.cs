@@ -127,16 +127,39 @@ internal sealed class RequiredItemShortfallCalculator(
             AddClaimed(into, requirement, RequiredItemShortfallReason.OutOfReach, _ => true);
             if (requirement.Needed > 0)
             {
+                AddClaimed(
+                    into,
+                    requirement,
+                    RequiredItemShortfallReason.OutsideHome,
+                    _ => true,
+                    UnclaimedOutsideHome()
+                );
+            }
+            if (requirement.Needed > 0)
+            {
                 into.Add(
                     new(
                         requirement.ItemWithCount(requirement.Needed),
-                        ReasonForStockNotInColony(requirement),
+                        ReasonForStockNotFound(requirement),
                         requirement.MatchesByDefOnly
                     )
                 );
             }
         }
         return shortfalls;
+    }
+
+    private IReadOnlyList<Thing> UnclaimedOutsideHome()
+    {
+        var items = itemsOutsideHome();
+        foreach (var thing in items)
+        {
+            if (!unclaimed.ContainsKey(thing))
+            {
+                unclaimed[thing] = thing.stackCount;
+            }
+        }
+        return items;
     }
 
     private static List<Requirement> BuildRequirements(IReadOnlyList<ShuttleCargoNeed> shuttles)
@@ -201,10 +224,15 @@ internal sealed class RequiredItemShortfallCalculator(
         return requirements;
     }
 
-    private int Claim(Func<Thing, bool> matches, int count, Func<Thing, bool> isEligible)
+    private int Claim(
+        Func<Thing, bool> matches,
+        int count,
+        Func<Thing, bool> isEligible,
+        IReadOnlyList<Thing>? stock = null
+    )
     {
         var claimed = 0;
-        foreach (var thing in colony)
+        foreach (var thing in stock ?? colony)
         {
             if (claimed >= count)
             {
@@ -225,10 +253,11 @@ internal sealed class RequiredItemShortfallCalculator(
         List<RequiredItemShortfall> into,
         Requirement requirement,
         RequiredItemShortfallReason reason,
-        Func<Thing, bool> isEligible
+        Func<Thing, bool> isEligible,
+        IReadOnlyList<Thing>? stock = null
     )
     {
-        var claimed = Claim(requirement.Matches, requirement.Needed, isEligible);
+        var claimed = Claim(requirement.Matches, requirement.Needed, isEligible, stock);
         if (claimed > 0)
         {
             requirement.Needed -= claimed;
@@ -236,9 +265,8 @@ internal sealed class RequiredItemShortfallCalculator(
         }
     }
 
-    private RequiredItemShortfallReason ReasonForStockNotInColony(Requirement requirement) =>
-        itemsOutsideHome().Any(requirement.Matches) ? RequiredItemShortfallReason.OutsideHome
-        : colony.Concat(itemsOutsideHome()).Any(requirement.MatchesOtherCondition)
+    private RequiredItemShortfallReason ReasonForStockNotFound(Requirement requirement) =>
+        colony.Concat(itemsOutsideHome()).Any(requirement.MatchesOtherCondition)
             ? RequiredItemShortfallReason.ConditionChanged
-        : RequiredItemShortfallReason.NotFound;
+            : RequiredItemShortfallReason.NotFound;
 }
