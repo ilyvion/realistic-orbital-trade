@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed sold goods losing their protection from other colony jobs when another sold stack was destroyed and they were needed to make up for it, so colonists could use them and leave the shuttle short.
 - Fixed a missing sold item reading 'condition changed' on a trade shuttle when the only similar item left was needed for another row of the same sale. It now reads 'not found'.
 - Fixed one damaged sold item making a trade shuttle report all the missing goods of that kind as 'condition changed'. Only as many as there are damaged items now read that way, and the rest read 'not found'.
+- Fixed renegotiating highlighting a healthy row of sold goods because a differently damaged item of the same kind, sold on another row, had changed condition.
 
 ## [0.16.0] - 2026-10-31
 

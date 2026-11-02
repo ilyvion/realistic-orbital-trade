@@ -520,6 +520,81 @@ internal sealed class MissingCargoEndToEndTests
         dialog.Close(doCloseSound: false);
     }
 
+    // Regression guard: a healthy item sold under a different requirement also fails the drifted
+    // item's hit point match, so its row was flagged too.
+    [Test]
+    public static IEnumerator RenegotiationLeavesAHealthyRowSoldUnderAnotherRequirementUnflagged()
+    {
+        using var scene = NewPistolScene();
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(Pistol, 2);
+        var pistols = scene.Map.listerThings.ThingsOfDef(Pistol);
+        var drifted = pistols[0];
+        var healthy = pistols[1];
+        healthy.HitPoints = healthy.MaxHitPoints / 2;
+        yield return scene.SellEveryRowAndWaitForLanding(Pistol);
+        drifted.HitPoints = drifted.MaxHitPoints * 7 / 10;
+        yield return scene.TickFor(AutoloadCheckTicks);
+        var agreement = scene.TradeAgreement!;
+
+        Utils.BeginRenegotiation(agreement);
+        agreement.tradeShip.TryOpenComms(agreement.negotiator);
+        var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();
+        Expect.IsNotNull(dialog, "Renegotiating didn't reopen the trade dialog");
+        if (dialog == null)
+        {
+            yield break;
+        }
+
+        Expect.AreEqual(
+            RequiredItemShortfallReason.ConditionChanged,
+            Rimworld_TradeUI_DrawTradeableRow.RenegotiationShortfallFor(SoldRowOf(drifted))?.Reason
+        );
+        Expect.IsNull(
+            Rimworld_TradeUI_DrawTradeableRow.RenegotiationShortfallFor(SoldRowOf(healthy)),
+            "The row of a healthy item was flagged because of another row's damaged item"
+        );
+
+        dialog.Close(doCloseSound: false);
+    }
+
+    [Test]
+    public static IEnumerator RenegotiationFlagsTheSoldRowWhenAnUnsoldItemIsAlsoDamaged()
+    {
+        using var scene = NewPistolScene();
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(Pistol, 2);
+        yield return scene.SellAndWaitForLanding(Pistol, 1);
+        var agreement = scene.TradeAgreement!;
+        var sold = agreement.thingsSoldToTrader.Single().thing;
+        var unsold = scene.Map.listerThings.ThingsOfDef(Pistol).First(t => t != sold);
+        sold.HitPoints = sold.MaxHitPoints / 4;
+        unsold.HitPoints = unsold.MaxHitPoints / 2;
+        yield return scene.TickFor(AutoloadCheckTicks);
+
+        Utils.BeginRenegotiation(agreement);
+        agreement.tradeShip.TryOpenComms(agreement.negotiator);
+        var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();
+        Expect.IsNotNull(dialog, "Renegotiating didn't reopen the trade dialog");
+        if (dialog == null)
+        {
+            yield break;
+        }
+
+        Expect.AreEqual(
+            RequiredItemShortfallReason.ConditionChanged,
+            Rimworld_TradeUI_DrawTradeableRow.RenegotiationShortfallFor(SoldRowOf(sold))?.Reason
+        );
+        Expect.IsNull(
+            Rimworld_TradeUI_DrawTradeableRow.RenegotiationShortfallFor(
+                TradeSession.deal.AllTradeables.First(t => t.thingsColony.Contains(unsold))
+            ),
+            "A row with nothing sold from it was flagged"
+        );
+
+        dialog.Close(doCloseSound: false);
+    }
+
     [Test]
     public static IEnumerator LoadedShuttleSaysItIsWaitingForTheOthers()
     {

@@ -486,6 +486,47 @@ internal sealed class TradeScene : IDisposable
         yield return WaitForShuttleQuest(sale);
     }
 
+    // Sells everything the colony has of this def, across however many rows it's offered in, and
+    // stops once every shuttle for the trader has landed.
+    internal IEnumerator SellEveryRowAndWaitForLanding(ThingDef def)
+    {
+        var count = CountOnMap(def);
+        var sale = new Sale(def, count, HeldByTrader(def), count, CountOnMap(SilverDef));
+        CurrentSale = sale;
+
+        TradeShip.TryOpenComms(spawned.OfType<Pawn>().First());
+        var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();
+        TradeAgreement = TradeShipData.tradeAgreementForQuest;
+        Expect.IsNotNull(dialog, "Comms didn't open the trade dialog");
+        Expect.IsNotNull(TradeAgreement, "No trade agreement started");
+        if (dialog == null || TradeAgreement == null)
+        {
+            yield break;
+        }
+
+        var rows = TradeSession
+            .deal.AllTradeables.Where(t =>
+                t.ThingDef == def && t.CountHeldBy(Transactor.Colony) > 0
+            )
+            .ToList();
+        foreach (var row in rows.Skip(1))
+        {
+            row.ForceTo(-row.CountHeldBy(Transactor.Colony));
+        }
+        sale.SilverOwed = TradeInOpenDialog(
+            dialog,
+            rows[0],
+            -rows[0].CountHeldBy(Transactor.Colony)
+        );
+        Expect.GreaterThan(sale.SilverOwed, 0, "The sale doesn't pay any silver");
+        if (sale.SilverOwed <= 0)
+        {
+            yield break;
+        }
+
+        yield return WaitForShuttleQuest(sale);
+    }
+
     // Sells as SellAndWaitForLanding does, but ticks one tick at a time from accepting the deal and
     // stops as soon as the condition holds, so a test can act on the exact tick a shuttle changes
     // what it is doing.

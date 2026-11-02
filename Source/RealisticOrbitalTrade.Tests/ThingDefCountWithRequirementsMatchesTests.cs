@@ -45,14 +45,72 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         var def = RimWorld.ThingDefOf.Apparel_Parka;
         var intact = MakeThing(def, RimWorld.ThingDefOf.Cloth);
         var damaged = MakeThing(def, RimWorld.ThingDefOf.Cloth, hitPoints: 1);
-        var shortfall = new RequiredItemShortfall(
-            HealthTrackedRequirement(def, intact),
-            RequiredItemShortfallReason.ConditionChanged,
-            matchesByDefOnly: false
-        );
+        var shortfall = new RequiredItemShortfallCalculator(
+            [intact, damaged],
+            _ => false,
+            _ => true,
+            () => []
+        )
+            .Compute([new([HealthTrackedRequirement(def, intact).WithCount(2)], [], [])])
+            .Single()
+            .Single();
 
+        Expect.AreEqual(RequiredItemShortfallReason.ConditionChanged, shortfall.Reason);
         Expect.IsTrue(shortfall.AppliesTo(damaged));
         Expect.IsFalse(shortfall.AppliesTo(intact));
+    }
+
+    // Regression guard: a healthy item sold under a different requirement also fails this one's
+    // hit point match, so it was treated as the item whose condition changed.
+    [Test]
+    public static void ConditionChangedShortfallDoesNotApplyToAnItemAnotherRequirementAccountsFor()
+    {
+        var def = RimWorld.ThingDefOf.Apparel_Parka;
+        var (intact, damaged) = IntactAndDamagedRequirements();
+        var drifted = MakeThing(
+            def,
+            RimWorld.ThingDefOf.Cloth,
+            hitPoints: def.BaseMaxHitPoints / 2
+        );
+        var healthy = MakeDamagedParka();
+
+        var shortfall = new RequiredItemShortfallCalculator(
+            [drifted, healthy],
+            _ => false,
+            _ => true,
+            () => []
+        )
+            .Compute([new([intact, damaged], [], [])])
+            .Single()
+            .Single();
+
+        Expect.AreEqual(RequiredItemShortfallReason.ConditionChanged, shortfall.Reason);
+        Expect.IsTrue(shortfall.AppliesTo(drifted));
+        Expect.IsFalse(shortfall.AppliesTo(healthy));
+    }
+
+    // The unsold item comes first, so it's the one claimed; the sold item's row must still count.
+    [Test]
+    public static void ConditionChangedShortfallAppliesToAnItemAnUnsoldOneWasClaimedAhead()
+    {
+        var def = RimWorld.ThingDefOf.Apparel_Parka;
+        var (intact, _) = IntactAndDamagedRequirements();
+        var unsold = MakeThing(def, RimWorld.ThingDefOf.Cloth, hitPoints: def.BaseMaxHitPoints / 2);
+        var sold = MakeDamagedParka();
+
+        var shortfall = new RequiredItemShortfallCalculator(
+            [unsold, sold],
+            _ => false,
+            _ => true,
+            () => []
+        )
+            .Compute([new([intact], [], [])])
+            .Single()
+            .Single();
+
+        Expect.AreEqual(1, shortfall.Item.count);
+        Expect.IsTrue(shortfall.AppliesTo(unsold));
+        Expect.IsTrue(shortfall.AppliesTo(sold));
     }
 
     [Test]

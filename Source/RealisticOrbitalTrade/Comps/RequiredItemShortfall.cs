@@ -16,7 +16,8 @@ internal enum RequiredItemShortfallReason
 internal sealed class RequiredItemShortfall(
     ThingDefCountWithRequirements item,
     RequiredItemShortfallReason reason,
-    bool matchesByDefOnly
+    bool matchesByDefOnly,
+    IReadOnlyCollection<Thing>? itemsInOtherCondition = null
 )
 {
     internal ThingDefCountWithRequirements Item { get; } = item;
@@ -33,13 +34,14 @@ internal sealed class RequiredItemShortfall(
     internal string Tooltip => ReasonTooltipKey(Reason).Translate(Item.Label);
 
     /// <summary>
-    /// Whether <paramref name="thing"/> is an item this shortfall is about: one outside the
-    /// required condition if that's the reason for it, otherwise one within it.
+    /// Whether <paramref name="thing"/> is an item this shortfall is about: stock no other
+    /// requirement accounts for, outside the required condition, if that's the reason for it,
+    /// otherwise one within the condition.
     /// </summary>
     internal bool AppliesTo(Thing thing) =>
         matchesByDefOnly ? thing.def == Item.def
         : Reason == RequiredItemShortfallReason.ConditionChanged
-            ? Item.MatchesIgnoringHitPoints(thing) && !Item.Matches(thing)
+            ? itemsInOtherCondition?.Contains(thing) == true
         : Item.Matches(thing);
 }
 
@@ -161,11 +163,20 @@ internal sealed class RequiredItemShortfallCalculator(
         foreach (var requirement in requirements.Where(r => r.Needed > 0))
         {
             var into = shortfalls[requirement.Shuttle];
+            // All of this stock counts as affected, not just the units claimed, since the sold
+            // item can be among it while an unsold one is claimed first.
+            List<Thing> itemsInOtherCondition =
+            [
+                .. stockLeft.Where(thing =>
+                    unclaimed[thing] > 0 && requirement.MatchesOtherCondition(thing)
+                ),
+            ];
             AddShortfall(
                 into,
                 requirement,
                 RequiredItemShortfallReason.ConditionChanged,
-                Claim(requirement.MatchesOtherCondition, requirement.Needed, _ => true, stockLeft)
+                Claim(_ => true, requirement.Needed, _ => true, itemsInOtherCondition),
+                itemsInOtherCondition
             );
             AddShortfall(
                 into,
@@ -295,13 +306,21 @@ internal sealed class RequiredItemShortfallCalculator(
         List<RequiredItemShortfall> into,
         Requirement requirement,
         RequiredItemShortfallReason reason,
-        int count
+        int count,
+        IReadOnlyCollection<Thing>? itemsInOtherCondition = null
     )
     {
         if (count > 0)
         {
             requirement.Needed -= count;
-            into.Add(new(requirement.ItemWithCount(count), reason, requirement.MatchesByDefOnly));
+            into.Add(
+                new(
+                    requirement.ItemWithCount(count),
+                    reason,
+                    requirement.MatchesByDefOnly,
+                    itemsInOtherCondition
+                )
+            );
         }
     }
 }
