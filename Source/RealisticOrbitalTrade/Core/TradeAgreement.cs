@@ -804,11 +804,11 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         }
         else
         {
-            var thingCount = thingsSoldToTrader.FirstOrDefault(t => t.thing == thing);
-            removed = thingCount != null;
+            // Stacks sold separately that merged keep a record each, all naming the survivor.
+            var soldCount = thingsSoldToTrader.Where(t => t.thing == thing).Sum(t => t.Count);
+            removed = thingsSoldToTrader.RemoveAll(t => t.thing == thing) > 0;
             if (removed)
             {
-                _ = thingsSoldToTrader.Remove(thingCount!);
                 var reservedCount = reservedTraderThings.FirstOrDefault(t => t.thing == thing);
                 if (reservedCount != null)
                 {
@@ -825,10 +825,10 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                     ),
                 ];
                 var lostCount = Math.Min(
-                    thingCount!.Count,
+                    soldCount,
                     Math.Max(0, stillToLoad.Sum(s => s.count) - SoldStockLeftInColony(sameGoods))
                 );
-                KeepSaleRecorded(thingCount.Count - lostCount, sameGoods);
+                KeepSaleRecorded(soldCount - lostCount, sameGoods);
                 CancelHaulingJobFor(thing);
 
                 // Nothing is lost when the deal's need for this stack is already covered by other
