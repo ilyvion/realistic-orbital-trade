@@ -763,6 +763,15 @@ internal sealed class TradeScene : IDisposable
         }
     }
 
+    // Turns hauling back on after StopColonistsHauling.
+    internal void ResumeColonistsHauling()
+    {
+        foreach (var pawn in spawned.OfType<Pawn>())
+        {
+            pawn.workSettings.SetPriority(WorkTypeDefOf.Hauling, 1);
+        }
+    }
+
     // Ticks until the shuttles' departure timer has run out and the trader is asking the player to
     // renegotiate down to what is loaded.
     internal IEnumerator WaitForDepartureRenegotiation()

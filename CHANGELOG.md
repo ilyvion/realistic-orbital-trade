@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed renegotiating a downed animal or other pawn off a sale leaving it stuck on the shuttle, where it could leave with the trader without being paid for, and logging an error. It's now unloaded onto the map.
 - Fixed several problems with selling minified items, such as packed furniture. Renegotiating showed a sold item on an extra row, and a trader leaving early took loaded items off the sale, leaving them unpaid for. Once the shuttle had landed, a sold item could be sold again to another trader, and loading anything onto the shuttle removed its protection from other colony jobs.
 - Fixed renegotiating a sale split across several shuttles down to fewer goods leaving one shuttle waiting for more while another held goods it no longer needed. The trade could stall, or the shuttles could leave with more than the trader was paying for.
+- Fixed spare stock replacing lost sold goods being taken from goods already sold to another trader, which left one of the trades short without asking you to renegotiate.
 
 ## [0.16.0] - 2026-10-31
 

@@ -52,12 +52,7 @@ internal class Tradeable_Withheld : Tradeable
     /// </summary>
     internal static void WithholdCommittedStock(List<Tradeable> tradeables, TradeAgreement? except)
     {
-        var otherAgreements =
-            Current
-                .Game?.GetComponent<RealisticOrbitalTradeGameComponent>()
-                ?.ActiveTradeAgreements.Where(agreement => agreement != except)
-                .ToList()
-            ?? [];
+        var otherAgreements = OtherAgreements(except);
         if (otherAgreements.Count == 0)
         {
             return;
@@ -104,6 +99,20 @@ internal class Tradeable_Withheld : Tradeable
             }
         }
     }
+
+    private static List<TradeAgreement> OtherAgreements(TradeAgreement? except) =>
+        Current
+            .Game?.GetComponent<RealisticOrbitalTradeGameComponent>()
+            ?.ActiveTradeAgreements.Where(agreement => agreement != except)
+            .ToList()
+        ?? [];
+
+    /// <summary>
+    /// How much of each colony stack trade agreements other than <paramref name="except"/> have
+    /// reserved, or a hauler loading one of their shuttles has claimed and not yet picked up.
+    /// </summary>
+    internal static Dictionary<Thing, int> StacksClaimedByOtherTrades(TradeAgreement except) =>
+        StacksClaimedByTrades(OtherAgreements(except));
 
     private static Tradeable WithWithheld(
         Tradeable tradeable,

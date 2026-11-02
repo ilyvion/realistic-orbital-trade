@@ -1074,6 +1074,9 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     // entirely rather than capped: it's always a fragment of an already-recorded sale, and
     // reservedTraderThings never gets updated to point at that split-off reference (see
     // ReconcileReservation), so there'd be no way to tell how much of it is actually spare.
+    //
+    // Capacity is also net of what other trades have claimed from the stack. A claim by this trade's
+    // own hauler stays in it: those goods go towards the same required cargo being covered here.
     private bool TrySubstituteFor(Thing thing, int lostCount)
     {
         var shuttle = FirstSpawnedToTraderShuttle;
@@ -1084,6 +1087,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         }
 
         var reachable = CompTradeShuttle.ReachableByLoaders(map, shuttle);
+        var claimedByOtherTrades = Tradeable_Withheld.StacksClaimedByOtherTrades(this);
         var sendableItems = SellableColonyItems(map, tradeShip)
             .Where(candidate => candidate.def == thing.def && reachable(candidate))
             .Select(candidate =>
@@ -1092,7 +1096,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                     spareCount: Math.Min(
                         candidate.stackCount - ReservedCountFor(candidate),
                         UnsoldCount(candidate)
-                    )
+                    ) - claimedByOtherTrades.GetValueOrDefault(candidate)
                 )
             );
 
