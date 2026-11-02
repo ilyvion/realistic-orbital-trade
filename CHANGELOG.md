@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed spare stock replacing lost sold goods being taken from goods already sold in the same trade, which left the shuttle short without asking you to renegotiate.
 - Fixed losing a stack formed from separately sold stacks of goods only counting part of it as lost, which left the shuttle waiting for goods that no longer existed.
 - Fixed no letter being sent when a negotiator who had left and come back became unavailable again, for example by dying.
+- Fixed renegotiating a downed animal or other pawn off a sale leaving it stuck on the shuttle, where it could leave with the trader without being paid for, and logging an error. It's now unloaded onto the map.
 
 ## [0.16.0] - 2026-10-31
 

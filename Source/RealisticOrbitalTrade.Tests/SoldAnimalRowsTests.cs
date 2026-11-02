@@ -468,6 +468,33 @@ internal sealed class SoldAnimalRowsTests
         Expect.IsTrue(IsAboard(scene, boarded), "The boarded cow was unloaded");
     }
 
+    // Regression guard for the unload's placement rejecting every cell for a downed pawn, which left
+    // it aboard, off the sale.
+    [Test]
+    public static IEnumerator SellingFewerUnloadsADownedAnimalAboard()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        _ = SpawnCows(scene, 2);
+
+        yield return scene.SellAndWaitForLanding(Cow.race, 2);
+        var agreement = scene.TradeAgreement!;
+        var soldCows = agreement.pawnsSoldToTrader.ToList();
+        foreach (var cow in soldCows)
+        {
+            _ = cow.health.AddHediff(HediffDefOf.Anesthetic);
+            Expect.IsTrue(cow.Downed, "The cow isn't downed");
+            Board(scene, cow);
+        }
+        scene.RenegotiateSale(1);
+
+        Expect.AreEqual(1, agreement.pawnsSoldToTrader.Count, "The sale wasn't reduced to one cow");
+        var kept = agreement.pawnsSoldToTrader[0];
+        Expect.IsTrue(IsAboard(scene, kept), "The cow still sold isn't aboard");
+        var unsold = soldCows.Single(cow => cow != kept);
+        Expect.IsFalse(IsAboard(scene, unsold), "The downed cow off the sale stayed aboard");
+        Expect.IsTrue(unsold.Spawned, "The downed cow off the sale isn't back on the map");
+    }
+
     [Test]
     public static IEnumerator ADepartingTraderTakesOnlyTheAnimalsAboard()
     {

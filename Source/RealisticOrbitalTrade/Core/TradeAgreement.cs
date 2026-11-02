@@ -2446,7 +2446,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                     null,
                     c =>
                     {
-                        return !c.Fogged(ship.shipThing.Map) && !pawn.Downed;
+                        return !c.Fogged(ship.shipThing.Map);
                     },
                     false
                 );
