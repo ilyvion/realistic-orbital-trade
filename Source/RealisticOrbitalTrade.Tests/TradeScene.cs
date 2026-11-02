@@ -30,6 +30,19 @@ internal sealed class TradeScene : IDisposable
     // How far from a walled in shuttle's center a colonist moved out of its room can end up.
     private const float RoomClearanceRadius = 15f;
 
+    // How many cells out from a shuttle the walls of its room are.
+    private const int RoomWallDistance = 2;
+
+    private const float LandingSpotSearchRadius = 12f;
+
+    private static readonly Harmony landingSpotHarmony = new(LandingSpotHarmonyId);
+    private static readonly Queue<IntVec3> reservedLandingSpots = new();
+
+    private const string LandingSpotHarmonyId =
+        "RealisticOrbitalTrade.Tests.TradeScene.LandingSpot";
+
+    private bool landingSpotsPatched;
+
     private readonly SettingsSnapshot previousSettings = SettingsSnapshot.Capture();
     private readonly CompProperties_Transporter shuttleTransporter =
         TransportShipDefOf.Ship_Shuttle.shipThing.GetCompProperties<CompProperties_Transporter>();
@@ -410,21 +423,85 @@ internal sealed class TradeScene : IDisposable
         }
     }
 
+    private static bool IsInTheWayOfARoom(Thing thing) =>
+        thing.def.category is ThingCategory.Item or ThingCategory.Building;
+
+    // Has the next shuttles land on clear spots in the home area, each with room for WallInRoomAround.
+    // The game lands a shuttle by any colony building, where its room's walls could hit that
+    // building, another shuttle or goods. Call this once the goods are on the map.
+    internal void ReserveLandingSpotsWithRoomForWalls(int count)
+    {
+        var size = RimWorld.ThingDefOf.Shuttle.Size;
+        var roomRadius = (Math.Max(size.x, size.z) / 2) + RoomWallDistance;
+        List<CellRect> rooms = [];
+        foreach (
+            var cell in GenRadial.RadialCellsAround(Map.Center, LandingSpotSearchRadius, false)
+        )
+        {
+            if (rooms.Count == count)
+            {
+                break;
+            }
+
+            var room = CellRect.CenteredOn(cell, roomRadius);
+            if (
+                room.InBounds(Map)
+                && !rooms.Any(room.Overlaps)
+                && room.Cells.All(roomCell =>
+                    Map.areaManager.Home[roomCell]
+                    && roomCell.Standable(Map)
+                    && !roomCell.GetThingList(Map).Any(IsInTheWayOfARoom)
+                )
+            )
+            {
+                rooms.Add(room);
+                reservedLandingSpots.Enqueue(cell);
+            }
+        }
+        Expect.AreEqual(count, rooms.Count, "There's no clear ground for the shuttles' rooms");
+
+        landingSpotsPatched = true;
+        _ = landingSpotHarmony.Patch(
+            AccessTools.Method(
+                typeof(DropCellFinder),
+                nameof(DropCellFinder.GetBestShuttleLandingSpot),
+                [typeof(Map), typeof(Faction), typeof(Thing).MakeByRefType()]
+            ),
+            prefix: new HarmonyMethod(typeof(TradeScene), nameof(LandOnReservedSpot))
+        );
+    }
+
+    private static bool LandOnReservedSpot(ref IntVec3 __result, out Thing? firstBlockingThing)
+    {
+        firstBlockingThing = null;
+        if (reservedLandingSpots.Count == 0)
+        {
+            return true;
+        }
+
+        __result = reservedLandingSpots.Dequeue();
+        return false;
+    }
+
+    internal static void ExpectShuttlesLandedOnReservedSpots() =>
+        Expect.IsEmpty(reservedLandingSpots, "A shuttle landed on a spot the game picked");
+
     // Walls in this shuttle with a one-cell walkway around it, holding this colonist and stack, and
     // moves every other colonist out, so each side of the wall has its own loaders.
     internal void WallInRoomAround(Thing shuttle, Pawn occupant, Thing stack)
     {
-        var walkway = shuttle.OccupiedRect().ExpandedBy(1);
+        var walkway = shuttle.OccupiedRect().ExpandedBy(RoomWallDistance - 1);
         var ring = walkway.ExpandedBy(1);
-        var blocked = ring.Cells.Any(cell =>
-            cell.GetThingList(Map)
-                .Any(thing =>
-                    thing != shuttle
-                    && thing.def.category is ThingCategory.Item or ThingCategory.Building
-                )
+        var blockers = ring
+            .Cells.SelectMany(cell => cell.GetThingList(Map))
+            .Where(thing => thing != shuttle && IsInTheWayOfARoom(thing))
+            .Select(thing => $"{thing} at {thing.Position}")
+            .ToList();
+        Expect.IsEmpty(
+            blockers,
+            $"In the way of the room around {shuttle} at {shuttle.Position}: {string.Join(", ", blockers)}"
         );
-        Expect.IsFalse(blocked, "Something is in the way of the room's walls and walkway");
-        if (blocked)
+        if (blockers.Count > 0)
         {
             return;
         }
@@ -1129,6 +1206,11 @@ internal sealed class TradeScene : IDisposable
             Rand.StateCompressed = randStateOutsideScene;
         }
         previousSettings.Apply();
+        if (landingSpotsPatched)
+        {
+            landingSpotHarmony.UnpatchAll(LandingSpotHarmonyId);
+            reservedLandingSpots.Clear();
+        }
         shuttleTransporter.massCapacity = previousShuttleCapacity;
         Find.TickManager.CurTimeSpeed = previousTimeSpeed;
         Prefs.AutosaveIntervalDays = previousAutosaveIntervalDays;

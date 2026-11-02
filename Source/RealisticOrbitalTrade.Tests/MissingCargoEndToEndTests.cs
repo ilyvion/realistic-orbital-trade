@@ -377,7 +377,9 @@ internal sealed class MissingCargoEndToEndTests
         scene.LimitShuttleCapacity(ShuttleCapacityKg);
         scene.PlaceOnMap(steel, SteelForTwoShuttles - stockForWalledInShuttle, InRangeSteelOffset);
         scene.PlaceOnMap(steel, stockForWalledInShuttle, OtherInRangeSteelOffset);
+        scene.ReserveLandingSpotsWithRoomForWalls(2);
         yield return scene.SellAndWaitForLanding(steel, SteelForTwoShuttles);
+        TradeScene.ExpectShuttlesLandedOnReservedSpots();
 
         // An exception in this nested coroutine would hang the test runner, so nothing below may
         // throw when the sale isn't what was expected.
