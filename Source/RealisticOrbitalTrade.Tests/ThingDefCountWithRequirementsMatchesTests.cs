@@ -94,6 +94,50 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         Expect.AreEqual(RequiredItemShortfallReason.ConditionChanged, shortfall.Reason);
     }
 
+    private static List<Thing> MakeParkas(int count) =>
+        [
+            .. Enumerable
+                .Range(0, count)
+                .Select(_ =>
+                    MakeThing(RimWorld.ThingDefOf.Apparel_Parka, RimWorld.ThingDefOf.Cloth)
+                ),
+        ];
+
+    // Regression guard: stock in the recorded condition also matches ignoring hit points, so a
+    // missing item was reported as having changed condition.
+    [Test]
+    public static void MissingItemIsNotExplainedByStockInTheRecordedCondition()
+    {
+        var parkas = MakeParkas(4);
+        var required = HealthTrackedRequirement(RimWorld.ThingDefOf.Apparel_Parka, parkas[0])
+            .WithCount(5);
+
+        var shortfall = new RequiredItemShortfallCalculator(parkas, _ => false, _ => true, () => [])
+            .Compute([new([required], [], [])])
+            .Single()
+            .Single();
+
+        Expect.AreEqual(RequiredItemShortfallReason.NotFound, shortfall.Reason);
+        Expect.AreEqual(1, shortfall.Item.count);
+    }
+
+    [Test]
+    public static void DamagedItemIsReportedAsConditionChangedAlongsideStockInTheRecordedCondition()
+    {
+        var parkas = MakeParkas(5);
+        var required = HealthTrackedRequirement(RimWorld.ThingDefOf.Apparel_Parka, parkas[0])
+            .WithCount(5);
+        parkas[4].HitPoints = 1;
+
+        var shortfall = new RequiredItemShortfallCalculator(parkas, _ => false, _ => true, () => [])
+            .Compute([new([required], [], [])])
+            .Single()
+            .Single();
+
+        Expect.AreEqual(RequiredItemShortfallReason.ConditionChanged, shortfall.Reason);
+        Expect.AreEqual(1, shortfall.Item.count);
+    }
+
     [Test]
     public static void ZeroCountNeverMatches()
     {

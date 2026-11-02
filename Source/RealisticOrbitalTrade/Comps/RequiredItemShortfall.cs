@@ -169,7 +169,10 @@ internal sealed class RequiredItemShortfallCalculator(
                         shuttle,
                         notYetInFlight(item.count, item.Matches),
                         item.Matches,
-                        thing => item.healthAffectsPrice && item.MatchesIgnoringHitPoints(thing),
+                        thing =>
+                            item.healthAffectsPrice
+                            && item.MatchesIgnoringHitPoints(thing)
+                            && !item.Matches(thing),
                         item.WithCount,
                         matchesByDefOnly: false
                     )
