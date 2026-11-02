@@ -320,6 +320,115 @@ internal sealed class MissingCargoEndToEndTests
         dialog.Close(doCloseSound: false);
     }
 
+    private static ThingDef Pistol => DefDatabase<ThingDef>.GetNamed("Gun_Autopistol");
+
+    // Sells two identical pistols, then damages one past tolerance, which puts them on separate rows
+    // in a renegotiation. Returns the damaged pistol and the intact one.
+    private static IEnumerator SellTwoPistolsAndDamageOne(
+        TradeScene scene,
+        Action<Thing, Thing> done
+    )
+    {
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(Pistol, 2);
+        yield return scene.SellAndWaitForLanding(Pistol, 2);
+        var pistols = scene.Map.listerThings.ThingsOfDef(Pistol);
+        var damaged = pistols[0];
+        var intact = pistols[1];
+        damaged.HitPoints = damaged.MaxHitPoints / 2;
+        done(damaged, intact);
+    }
+
+    private static Tradeable SoldRowOf(Thing thing) =>
+        TradeSession.deal.AllTradeables.First(t =>
+            t.CountToTransfer < 0 && t.thingsColony.Contains(thing)
+        );
+
+    // A trader that buys pistols, since rows of goods a trader won't buy ignore condition.
+    private static TradeScene NewPistolScene() =>
+        new(Find.CurrentMap, traderKind: "Orbital_CombatSupplier");
+
+    [Test]
+    public static IEnumerator RenegotiationLeavesTheIntactRowUnflaggedWhenAnItemIsDamaged()
+    {
+        using var scene = NewPistolScene();
+        Thing damaged = null!;
+        Thing intact = null!;
+        yield return SellTwoPistolsAndDamageOne(
+            scene,
+            (d, i) =>
+            {
+                damaged = d;
+                intact = i;
+            }
+        );
+        yield return scene.TickFor(AutoloadCheckTicks);
+        var agreement = scene.TradeAgreement!;
+
+        Utils.BeginRenegotiation(agreement);
+        agreement.tradeShip.TryOpenComms(agreement.negotiator);
+        var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();
+        Expect.IsNotNull(dialog, "Renegotiating didn't reopen the trade dialog");
+        if (dialog == null)
+        {
+            yield break;
+        }
+
+        Expect.IsFalse(
+            SoldRowOf(damaged) == SoldRowOf(intact),
+            "The damaged and intact items share a row"
+        );
+        Expect.AreEqual(
+            RequiredItemShortfallReason.ConditionChanged,
+            Rimworld_TradeUI_DrawTradeableRow.RenegotiationShortfallFor(SoldRowOf(damaged))?.Reason
+        );
+        Expect.IsNull(
+            Rimworld_TradeUI_DrawTradeableRow.RenegotiationShortfallFor(SoldRowOf(intact)),
+            "The row of an intact item was flagged because of a damaged one"
+        );
+
+        dialog.Close(doCloseSound: false);
+    }
+
+    [Test]
+    public static IEnumerator RenegotiationExplainsEachRowByItsOwnShortfall()
+    {
+        using var scene = NewPistolScene();
+        Thing damaged = null!;
+        Thing intact = null!;
+        yield return SellTwoPistolsAndDamageOne(
+            scene,
+            (d, i) =>
+            {
+                damaged = d;
+                intact = i;
+            }
+        );
+        intact.SetForbidden(true, warnOnFail: false);
+        yield return scene.TickFor(AutoloadCheckTicks);
+        var agreement = scene.TradeAgreement!;
+
+        Utils.BeginRenegotiation(agreement);
+        agreement.tradeShip.TryOpenComms(agreement.negotiator);
+        var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();
+        Expect.IsNotNull(dialog, "Renegotiating didn't reopen the trade dialog");
+        if (dialog == null)
+        {
+            yield break;
+        }
+
+        Expect.AreEqual(
+            RequiredItemShortfallReason.ConditionChanged,
+            Rimworld_TradeUI_DrawTradeableRow.RenegotiationShortfallFor(SoldRowOf(damaged))?.Reason
+        );
+        Expect.AreEqual(
+            RequiredItemShortfallReason.Forbidden,
+            Rimworld_TradeUI_DrawTradeableRow.RenegotiationShortfallFor(SoldRowOf(intact))?.Reason
+        );
+
+        dialog.Close(doCloseSound: false);
+    }
+
     [Test]
     public static IEnumerator LoadedShuttleSaysItIsWaitingForTheOthers()
     {

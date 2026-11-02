@@ -32,11 +32,14 @@ internal sealed class RequiredItemShortfall(
     internal string Tooltip => ReasonTooltipKey(Reason).Translate(Item.Label);
 
     /// <summary>
-    /// Whether <paramref name="thing"/> is the kind of item this shortfall is about, whatever
-    /// condition it's in.
+    /// Whether <paramref name="thing"/> is an item this shortfall is about: one outside the
+    /// required condition if that's the reason for it, otherwise one within it.
     /// </summary>
     internal bool AppliesTo(Thing thing) =>
-        matchesByDefOnly ? thing.def == Item.def : Item.MatchesIgnoringHitPoints(thing);
+        matchesByDefOnly ? thing.def == Item.def
+        : Reason == RequiredItemShortfallReason.ConditionChanged
+            ? Item.MatchesIgnoringHitPoints(thing) && !Item.Matches(thing)
+        : Item.Matches(thing);
 }
 
 /// <summary>What one to-trader shuttle still needs, and what's on its way to it.</summary>

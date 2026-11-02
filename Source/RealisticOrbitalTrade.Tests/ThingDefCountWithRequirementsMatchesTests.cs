@@ -40,6 +40,38 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         };
 
     [Test]
+    public static void ConditionChangedShortfallAppliesOnlyToItemsOutsideTheRequiredCondition()
+    {
+        var def = RimWorld.ThingDefOf.Apparel_Parka;
+        var intact = MakeThing(def, RimWorld.ThingDefOf.Cloth);
+        var damaged = MakeThing(def, RimWorld.ThingDefOf.Cloth, hitPoints: 1);
+        var shortfall = new RequiredItemShortfall(
+            HealthTrackedRequirement(def, intact),
+            RequiredItemShortfallReason.ConditionChanged,
+            matchesByDefOnly: false
+        );
+
+        Expect.IsTrue(shortfall.AppliesTo(damaged));
+        Expect.IsFalse(shortfall.AppliesTo(intact));
+    }
+
+    [Test]
+    public static void OtherShortfallsApplyOnlyToItemsInTheRequiredCondition()
+    {
+        var def = RimWorld.ThingDefOf.Apparel_Parka;
+        var intact = MakeThing(def, RimWorld.ThingDefOf.Cloth);
+        var damaged = MakeThing(def, RimWorld.ThingDefOf.Cloth, hitPoints: 1);
+        var shortfall = new RequiredItemShortfall(
+            HealthTrackedRequirement(def, intact),
+            RequiredItemShortfallReason.Forbidden,
+            matchesByDefOnly: false
+        );
+
+        Expect.IsTrue(shortfall.AppliesTo(intact));
+        Expect.IsFalse(shortfall.AppliesTo(damaged));
+    }
+
+    [Test]
     public static void ItemDamagedPastToleranceOnlyMatchesIgnoringHitPoints()
     {
         var def = RimWorld.ThingDefOf.Apparel_Parka;

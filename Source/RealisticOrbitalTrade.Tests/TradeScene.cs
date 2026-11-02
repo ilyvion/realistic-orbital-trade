@@ -69,8 +69,13 @@ internal sealed class TradeScene : IDisposable
     internal bool AllToTraderShuttlesHaveLanded =>
         ToTraderShuttles.Any() && ToTraderShuttles.All(ship => ship.shipThing.Spawned);
 
-    // Runs on the mod's default settings unless the test passes its own.
-    internal TradeScene(Map map, SettingsSnapshot? settings = null)
+    // Runs on the mod's default settings unless the test passes its own, with a bulk goods trader
+    // unless it names another kind.
+    internal TradeScene(
+        Map map,
+        SettingsSnapshot? settings = null,
+        string traderKind = "Orbital_BulkGoods"
+    )
     {
         Map = map;
         randStateOutsideScene = Rand.StateCompressed;
@@ -134,7 +139,7 @@ internal sealed class TradeScene : IDisposable
             spawned.Add(pawn);
         }
 
-        TradeShip = new TradeShip(DefDatabase<TraderKindDef>.GetNamed("Orbital_BulkGoods"));
+        TradeShip = new TradeShip(DefDatabase<TraderKindDef>.GetNamed(traderKind));
         map.passingShipManager.AddShip(TradeShip);
         TradeShip.GenerateThings();
     }
