@@ -583,16 +583,11 @@ internal class CompTradeShuttle : ThingComp
 
     /// <summary>
     /// Fills <paramref name="into"/> with the spawned items on <paramref name="map"/> that the
-    /// shuttle loading jobs ignore for lying outside the home area and outside any storage. Empty
-    /// on maps that aren't a player home, where loading isn't restricted to the home area.
+    /// shuttle loading jobs ignore for lying outside the home area and outside any storage.
     /// </summary>
     internal static void CollectItemsOutsideHome(Map map, List<Thing> into)
     {
         into.Clear();
-        if (!map.IsPlayerHome)
-        {
-            return;
-        }
 
         foreach (var thing in map.listerThings.ThingsInGroup(ThingRequestGroup.HaulableEver))
         {

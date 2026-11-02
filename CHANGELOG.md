@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed one damaged sold item making a trade shuttle report all the missing goods of that kind as 'condition changed'. Only as many as there are damaged items now read that way, and the rest read 'not found'.
 - Fixed renegotiating highlighting a healthy row of sold goods because a differently damaged item of the same kind, sold on another row, had changed condition.
 - Fixed a sale split across several shuttles reporting goods as out of reach, or not, based on whichever shuttle checked last, when colonists could get to one shuttle but not another. Each shuttle now reports only what the colonists who can get to it can reach.
+- Fixed a trade shuttle on a map that isn't a player home giving the wrong reason for sold goods lying outside the home area and outside any storage. They now read 'outside the home area', as they do on a home map.
 
 ## [0.16.0] - 2026-10-31
 

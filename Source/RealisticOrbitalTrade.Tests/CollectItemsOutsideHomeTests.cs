@@ -56,6 +56,37 @@ internal sealed class CollectItemsOutsideHomeTests
         }
     }
 
+    [Test]
+    public static void LooseItemsOutsideHomeAreCollectedOnAMapThatIsNotAPlayerHome()
+    {
+        var map = Find.CurrentMap;
+        var outsideCell = map.Center + new IntVec3(4, 0, -5);
+        var wasOutsideHome = map.areaManager.Home[outsideCell];
+        var parentFaction = map.Parent.Faction;
+        List<Thing> spawned = [];
+        try
+        {
+            var outside = Spawn(RimWorld.ThingDefOf.Silver, outsideCell, map, spawned);
+            map.areaManager.Home[outsideCell] = false;
+            map.Parent.SetFaction(null);
+            Expect.IsFalse(map.IsPlayerHome, "The test map still counts as a player home");
+
+            List<Thing> collected = [];
+            CompTradeShuttle.CollectItemsOutsideHome(map, collected);
+
+            Expect.IsTrue(collected.Contains(outside));
+        }
+        finally
+        {
+            map.Parent.SetFaction(parentFaction);
+            foreach (var thing in spawned.Where(t => !t.Destroyed))
+            {
+                thing.Destroy();
+            }
+            map.areaManager.Home[outsideCell] = wasOutsideHome;
+        }
+    }
+
     private static Thing Spawn(ThingDef def, IntVec3 cell, Map map, List<Thing> spawned)
     {
         var thing = ThingMaker.MakeThing(def);
