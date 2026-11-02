@@ -2342,7 +2342,10 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                             }
                             if (leftToTakeOff > 0)
                             {
-                                _ = ReduceRequiredCargo(tradeable.AnyThing, ref leftToTakeOff);
+                                _ = ReduceRequiredCargo(
+                                    MinifiedFormOf(tradeable.AnyThing),
+                                    ref leftToTakeOff
+                                );
                             }
                             if (leftToTakeOff > 0)
                             {

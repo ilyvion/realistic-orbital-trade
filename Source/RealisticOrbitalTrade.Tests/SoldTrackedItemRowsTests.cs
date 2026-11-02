@@ -203,6 +203,40 @@ internal sealed class SoldTrackedItemRowsTests
         );
     }
 
+    // With no sale record to go by, the reduction falls back on the row's AnyThing, which is the
+    // minified thing's inner thing.
+    [Test]
+    public static IEnumerator UnsellingAMinifiedItemWithoutASaleRecordTakesItOffTheRequiredCargo()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        var pot = PlaceMinifiedPot(scene);
+        scene.StopColonistsHauling();
+
+        yield return scene.SellAndWaitForLanding(PlantPot, 1);
+        var agreement = scene.TradeAgreement!;
+        agreement.thingsSoldToTrader.Clear();
+        Unsell(agreement, pot);
+
+        ExpectSaleRecordsOf(agreement, 0);
+    }
+
+    [Test]
+    public static IEnumerator UnsellingALoadedMinifiedItemWithoutASaleRecordUnloadsIt()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        var pot = PlaceMinifiedPot(scene);
+        scene.StopColonistsHauling();
+
+        yield return scene.SellAndWaitForLanding(PlantPot, 1);
+        var agreement = scene.TradeAgreement!;
+        Load(scene, pot);
+        agreement.thingsSoldToTrader.Clear();
+        Unsell(agreement, pot);
+
+        ExpectSaleRecordsOf(agreement, 0);
+        Expect.IsFalse(Container(scene).Contains(pot), "The item stayed aboard unpaid");
+    }
+
     private static ThingDef PlantPot => DefDatabase<ThingDef>.GetNamed("PlantPot");
 
     private static MinifiedThing PlaceMinifiedPot(TradeScene scene)
