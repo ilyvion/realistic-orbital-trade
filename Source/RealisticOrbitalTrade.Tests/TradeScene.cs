@@ -27,6 +27,9 @@ internal sealed class TradeScene : IDisposable
     // How far from a walled off stack a colonist moved out of its ring can end up.
     private const float RingClearanceRadius = 8f;
 
+    // How far from a walled in shuttle's center a colonist moved out of its room can end up.
+    private const float RoomClearanceRadius = 15f;
+
     private readonly SettingsSnapshot previousSettings = SettingsSnapshot.Capture();
     private readonly CompProperties_Transporter shuttleTransporter =
         TransportShipDefOf.Ship_Shuttle.shipThing.GetCompProperties<CompProperties_Transporter>();
@@ -405,6 +408,60 @@ internal sealed class TradeScene : IDisposable
             }
             spawned.Add(building);
         }
+    }
+
+    // Walls in this shuttle with a one-cell walkway around it, holding this colonist and stack, and
+    // moves every other colonist out, so each side of the wall has its own loaders.
+    internal void WallInRoomAround(Thing shuttle, Pawn occupant, Thing stack)
+    {
+        var walkway = shuttle.OccupiedRect().ExpandedBy(1);
+        var ring = walkway.ExpandedBy(1);
+        var blocked = ring.Cells.Any(cell =>
+            cell.GetThingList(Map)
+                .Any(thing =>
+                    thing != shuttle
+                    && thing.def.category is ThingCategory.Item or ThingCategory.Building
+                )
+        );
+        Expect.IsFalse(blocked, "Something is in the way of the room's walls and walkway");
+        if (blocked)
+        {
+            return;
+        }
+
+        foreach (var pawn in spawned.OfType<Pawn>().Where(pawn => pawn != occupant).ToList())
+        {
+            if (ring.Contains(pawn.Position) || ring.Contains(pawn.pather.nextCell))
+            {
+                MoveColonist(
+                    pawn,
+                    GenRadial
+                        .RadialCellsAround(ring.CenterCell, RoomClearanceRadius, useCenter: false)
+                        .First(cell =>
+                            !ring.Contains(cell)
+                            && cell.Standable(Map)
+                            && cell.GetFirstItem(Map) == null
+                            && cell.GetFirstPawn(Map) == null
+                        )
+                );
+            }
+        }
+
+        foreach (var cell in ring.EdgeCells)
+        {
+            var wall = GenSpawn.Spawn(
+                ThingMaker.MakeThing(RimWorld.ThingDefOf.Wall, RimWorld.ThingDefOf.Steel),
+                cell,
+                Map
+            );
+            wall.SetFaction(Faction.OfPlayer);
+            spawned.Add(wall);
+        }
+
+        var freeCells = walkway.EdgeCells.Where(cell => cell.Standable(Map)).ToList();
+        MoveColonist(occupant, freeCells[0]);
+        stack.DeSpawn();
+        _ = GenSpawn.Spawn(stack, freeCells[1], Map);
     }
 
     // Where WallOff puts the door in the ring around this stack.

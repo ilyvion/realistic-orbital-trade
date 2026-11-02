@@ -402,7 +402,9 @@ internal class CompTradeShuttle : ThingComp
             ComputeRemaining(requiredSpecificItems, Transporter.innerContainer),
             CalculateRemainingGenericItems(Shuttle.requiredItems, Transporter.innerContainer),
             Utils.ThingsCarriedTowardTransporter(Transporter, map),
-            parent.Spawned && IsCutOffFromLoaders(parent)
+            parent.Spawned && IsCutOffFromLoaders(parent),
+            ReachableByLoaders(map, parent.Spawned ? parent : null),
+            parent.Spawned
         );
 
     private static List<Pawn> PawnsAbleToLoad(Map map) =>
@@ -509,7 +511,7 @@ internal class CompTradeShuttle : ThingComp
         tmpAllSendableItems.AddRange(tmpColonySendableItems);
         tmpAllSendableItems.AddRange(tmpCarriedSendableItems);
 
-        tradeAgreement.UpdateRequiredItemShortfalls(parent, tmpColonySendableItems);
+        tradeAgreement.UpdateRequiredItemShortfalls(parent.Map, tmpColonySendableItems);
 
         // What's already been split off and promised to this transporter by an in-flight haul
         // - excluding: null since

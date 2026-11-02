@@ -50,14 +50,39 @@ internal sealed class ShuttleCargoNeed(
     IEnumerable<ThingDefCountWithRequirements> remainingSpecificItems,
     IEnumerable<ThingDefCount> remainingGenericItems,
     IEnumerable<Thing> inFlightItems,
-    bool isCutOffFromLoaders = false
+    bool isCutOffFromLoaders = false,
+    Func<Thing, bool>? isReachable = null,
+    bool hasLanded = true
 )
 {
+    private readonly Dictionary<Thing, bool> reachable = [];
+
     internal IEnumerable<ThingDefCountWithRequirements> RemainingSpecificItems { get; } =
         remainingSpecificItems;
     internal IEnumerable<ThingDefCount> RemainingGenericItems { get; } = remainingGenericItems;
     internal IEnumerable<Thing> InFlightItems { get; } = inFlightItems;
     internal bool IsCutOffFromLoaders { get; } = isCutOffFromLoaders;
+
+    /// <summary>
+    /// Whether any colonist's reach counts for this shuttle, because none has a path to it yet.
+    /// </summary>
+    internal bool HasNoLoadersOfItsOwn { get; } = isCutOffFromLoaders || !hasLanded;
+
+    /// <summary>Whether this shuttle's loaders can get to <paramref name="thing"/>.</summary>
+    internal bool IsReachable(Thing thing)
+    {
+        if (isReachable == null)
+        {
+            return true;
+        }
+
+        if (!reachable.TryGetValue(thing, out var result))
+        {
+            result = isReachable(thing);
+            reachable[thing] = result;
+        }
+        return result;
+    }
 }
 
 /// <summary>
@@ -67,7 +92,6 @@ internal sealed class ShuttleCargoNeed(
 internal sealed class RequiredItemShortfallCalculator(
     IEnumerable<Thing> colonyItems,
     Func<Thing, bool> isForbidden,
-    Func<Thing, bool> isReachable,
     Func<IReadOnlyList<Thing>> itemsOutsideHome
 )
 {
@@ -90,17 +114,6 @@ internal sealed class RequiredItemShortfallCalculator(
 
     private readonly List<Thing> colony = [.. colonyItems];
     private readonly Dictionary<Thing, int> unclaimed = [];
-    private readonly Dictionary<Thing, bool> reachable = [];
-
-    private bool IsReachable(Thing thing)
-    {
-        if (!reachable.TryGetValue(thing, out var result))
-        {
-            result = isReachable(thing);
-            reachable[thing] = result;
-        }
-        return result;
-    }
 
     /// <summary>
     /// Each of <paramref name="shuttles"/>' shortfalls, in the same order. A requirement can
@@ -118,16 +131,20 @@ internal sealed class RequiredItemShortfallCalculator(
         var shortfalls = shuttles.Select(_ => new List<RequiredItemShortfall>()).ToList();
 
         // Everything colonists can haul is handed out first, so stock they can't haul only ever
-        // explains what's left over.
-        foreach (var requirement in requirements)
+        // explains what's left over. Shuttles without loaders of their own claim last, since any
+        // colonist's reach counts for them, which can include all another shuttle's loaders can get.
+        foreach (
+            var requirement in requirements.OrderBy(r => shuttles[r.Shuttle].HasNoLoadersOfItsOwn)
+        )
         {
+            var need = shuttles[requirement.Shuttle];
             var haulable = Claim(
                 requirement.Matches,
                 requirement.Needed,
-                thing => !isForbidden(thing) && IsReachable(thing)
+                thing => !isForbidden(thing) && need.IsReachable(thing)
             );
             requirement.Needed -= haulable;
-            if (haulable > 0 && shuttles[requirement.Shuttle].IsCutOffFromLoaders)
+            if (haulable > 0 && need.IsCutOffFromLoaders)
             {
                 shortfalls[requirement.Shuttle]
                     .Add(

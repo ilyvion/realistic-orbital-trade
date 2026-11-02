@@ -1890,7 +1890,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     /// Works out what each to-trader shuttle can't get hauled to it, with
     /// <paramref name="colonyItems"/> divided between them.
     /// </summary>
-    internal void UpdateRequiredItemShortfalls(Thing shuttle, IReadOnlyList<Thing> colonyItems)
+    internal void UpdateRequiredItemShortfalls(Map map, IReadOnlyList<Thing> colonyItems)
     {
         var comps = ToTraderTradeShuttleComps.Where(comp => !comp.cancelled).ToList();
         foreach (var comp in comps)
@@ -1898,12 +1898,10 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             comp.requiredItemShortfalls.Clear();
         }
 
-        var map = shuttle.Map;
         List<Thing>? outsideHome = null;
         var shortfalls = new RequiredItemShortfallCalculator(
             colonyItems,
             CompTradeShuttle.IsForbiddenToPlayer,
-            CompTradeShuttle.ReachableByLoaders(map, shuttle),
             () =>
             {
                 if (outsideHome == null)

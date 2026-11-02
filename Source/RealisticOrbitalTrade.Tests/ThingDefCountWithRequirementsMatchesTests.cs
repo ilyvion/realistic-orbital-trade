@@ -45,12 +45,7 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         var def = RimWorld.ThingDefOf.Apparel_Parka;
         var intact = MakeThing(def, RimWorld.ThingDefOf.Cloth);
         var damaged = MakeThing(def, RimWorld.ThingDefOf.Cloth, hitPoints: 1);
-        var shortfall = new RequiredItemShortfallCalculator(
-            [intact, damaged],
-            _ => false,
-            _ => true,
-            () => []
-        )
+        var shortfall = new RequiredItemShortfallCalculator([intact, damaged], _ => false, () => [])
             .Compute([new([HealthTrackedRequirement(def, intact).WithCount(2)], [], [])])
             .Single()
             .Single();
@@ -77,7 +72,6 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         var shortfall = new RequiredItemShortfallCalculator(
             [drifted, healthy],
             _ => false,
-            _ => true,
             () => []
         )
             .Compute([new([intact, damaged], [], [])])
@@ -98,12 +92,7 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         var unsold = MakeThing(def, RimWorld.ThingDefOf.Cloth, hitPoints: def.BaseMaxHitPoints / 2);
         var sold = MakeDamagedParka();
 
-        var shortfall = new RequiredItemShortfallCalculator(
-            [unsold, sold],
-            _ => false,
-            _ => true,
-            () => []
-        )
+        var shortfall = new RequiredItemShortfallCalculator([unsold, sold], _ => false, () => [])
             .Compute([new([intact], [], [])])
             .Single()
             .Single();
@@ -171,12 +160,7 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         var required = HealthTrackedRequirement(def, thing);
         thing.HitPoints = 1;
 
-        var shortfall = new RequiredItemShortfallCalculator(
-            [thing],
-            _ => false,
-            _ => true,
-            () => []
-        )
+        var shortfall = new RequiredItemShortfallCalculator([thing], _ => false, () => [])
             .Compute([new([required], [], [])])
             .Single()
             .Single();
@@ -202,7 +186,7 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         var required = HealthTrackedRequirement(RimWorld.ThingDefOf.Apparel_Parka, parkas[0])
             .WithCount(5);
 
-        var shortfall = new RequiredItemShortfallCalculator(parkas, _ => false, _ => true, () => [])
+        var shortfall = new RequiredItemShortfallCalculator(parkas, _ => false, () => [])
             .Compute([new([required], [], [])])
             .Single()
             .Single();
@@ -219,7 +203,7 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
             .WithCount(5);
         parkas[4].HitPoints = 1;
 
-        var shortfall = new RequiredItemShortfallCalculator(parkas, _ => false, _ => true, () => [])
+        var shortfall = new RequiredItemShortfallCalculator(parkas, _ => false, () => [])
             .Compute([new([required], [], [])])
             .Single()
             .Single();
@@ -252,7 +236,6 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         var shortfall = new RequiredItemShortfallCalculator(
             [MakeDamagedParka()],
             _ => false,
-            _ => true,
             () => []
         )
             .Compute([new([intact, damaged], [], [])])
@@ -269,7 +252,6 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
 
         var shortfalls = new RequiredItemShortfallCalculator(
             [MakeDamagedParka()],
-            _ => true,
             _ => true,
             () => []
         )
@@ -290,12 +272,7 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         var (intact, damaged) = IntactAndDamagedRequirements();
         List<Thing> outsideHome = [MakeDamagedParka()];
 
-        var shortfalls = new RequiredItemShortfallCalculator(
-            [],
-            _ => false,
-            _ => true,
-            () => outsideHome
-        )
+        var shortfalls = new RequiredItemShortfallCalculator([], _ => false, () => outsideHome)
             .Compute([new([intact, damaged], [], [])])
             .Single();
 
@@ -315,7 +292,6 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         var shortfalls = new RequiredItemShortfallCalculator(
             [MakeDamagedParka()],
             _ => false,
-            _ => true,
             () => []
         ).Compute([new([intact], [], []), new([damaged], [], [])]);
 
@@ -331,7 +307,6 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         var shortfall = new RequiredItemShortfallCalculator(
             [MakeDamagedParka(), MakeDamagedParka()],
             _ => false,
-            _ => true,
             () => []
         )
             .Compute([new([intact, damaged], [], [])])
@@ -370,7 +345,6 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         var shortfalls = new RequiredItemShortfallCalculator(
             [MakeDamagedParka(), MakeDamagedParka()],
             _ => false,
-            _ => true,
             () => []
         )
             .Compute([new([intact.WithCount(5)], [], [])])
@@ -387,7 +361,6 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         var shortfalls = new RequiredItemShortfallCalculator(
             [MakeDamagedParka()],
             _ => false,
-            _ => true,
             () => []
         ).Compute([new([intact], [], []), new([intact], [], [])]);
 
@@ -401,12 +374,7 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         var (intact, _) = IntactAndDamagedRequirements();
         List<Thing> outsideHome = [MakeDamagedParka()];
 
-        var shortfalls = new RequiredItemShortfallCalculator(
-            [],
-            _ => false,
-            _ => true,
-            () => outsideHome
-        )
+        var shortfalls = new RequiredItemShortfallCalculator([], _ => false, () => outsideHome)
             .Compute([new([intact.WithCount(3)], [], [])])
             .Single();
 

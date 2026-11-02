@@ -18,8 +18,13 @@ internal sealed class MissingCargoEndToEndTests
 
     private const float ShuttleCapacityKg = 40f;
     private const int SteelForTwoShuttles = 120;
+    private const int WalledInShuttleSteel = 40;
 
     private static readonly IntVec3 SpareSteelOffset = new(8, 0, 8);
+
+    // Within the trade beacon's range, so the steel can be sold.
+    private static readonly IntVec3 InRangeSteelOffset = new(5, 0, 5);
+    private static readonly IntVec3 OtherInRangeSteelOffset = new(-5, 0, 5);
 
     private static List<Thing> SteelOnMap(TradeScene scene) =>
         [.. scene.Map.listerThings.ThingsOfDef(RimWorld.ThingDefOf.Steel)];
@@ -358,6 +363,74 @@ internal sealed class MissingCargoEndToEndTests
             shortfalls.All(s => s.Reason == RequiredItemShortfallReason.Forbidden),
             "Forbidden stock was blamed on something else"
         );
+    }
+
+    // Sells steel across two shuttles and walls the last one in with a colonist of its own, so each
+    // shuttle has different loaders. stockForWalledInShuttle is how much of the steel goes in with it.
+    private static IEnumerator SellAcrossSeparatedShuttles(
+        TradeScene scene,
+        int stockForWalledInShuttle
+    )
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        scene.StopColonistsHauling();
+        scene.LimitShuttleCapacity(ShuttleCapacityKg);
+        scene.PlaceOnMap(steel, SteelForTwoShuttles - stockForWalledInShuttle, InRangeSteelOffset);
+        scene.PlaceOnMap(steel, stockForWalledInShuttle, OtherInRangeSteelOffset);
+        yield return scene.SellAndWaitForLanding(steel, SteelForTwoShuttles);
+
+        // An exception in this nested coroutine would hang the test runner, so nothing below may
+        // throw when the sale isn't what was expected.
+        var shuttles = scene.CurrentSale!.Shuttles;
+        Expect.AreEqual(2, shuttles.Count, "The sale wasn't split across two shuttles");
+        var stockToMove = SteelOnMap(scene)
+            .FirstOrDefault(stack => stack.stackCount == stockForWalledInShuttle);
+        Expect.IsNotNull(stockToMove, "The steel for the walled in shuttle wasn't found");
+        if (shuttles.Count != 2 || stockToMove == null)
+        {
+            yield break;
+        }
+
+        var walledIn = shuttles[1];
+        Expect.AreEqual(
+            WalledInShuttleSteel,
+            walledIn
+                .ShuttleComp.requiredItems.Where(item => item.ThingDef == steel)
+                .Sum(item => item.Count)
+        );
+        scene.WallInRoomAround(walledIn.shipThing, scene.Negotiator, stockToMove);
+        yield return scene.TickFor(AutoloadCheckTicks);
+    }
+
+    private static List<RequiredItemShortfall> ShortfallsOf(TransportShip ship) =>
+        ship.shipThing.TryGetComp<CompTradeShuttle>().requiredItemShortfalls;
+
+    // Regression guard: every shuttle's goods were judged by who could reach the shuttle that ran
+    // the check, so the walled in steel read as out of reach, or the rest of it did.
+    [Test]
+    public static IEnumerator SeparatedShuttlesAreEachJudgedByTheirOwnLoaders()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellAcrossSeparatedShuttles(scene, WalledInShuttleSteel);
+
+        var shuttles = scene.CurrentSale!.Shuttles;
+        Expect.IsEmpty(ShortfallsOf(shuttles[0]));
+        Expect.IsEmpty(ShortfallsOf(shuttles[1]));
+    }
+
+    [Test]
+    public static IEnumerator SteelOnTheOtherSideOfAWallIsOutOfReachOnlyForTheShuttleItCantGetTo()
+    {
+        const int Inside = WalledInShuttleSteel - 10;
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellAcrossSeparatedShuttles(scene, Inside);
+
+        var shuttles = scene.CurrentSale!.Shuttles;
+        Expect.IsEmpty(ShortfallsOf(shuttles[0]));
+        Expect.AreEqual(1, ShortfallsOf(shuttles[1]).Count);
+        var shortfall = ShortfallsOf(shuttles[1]).Single();
+        Expect.AreEqual(RequiredItemShortfallReason.OutOfReach, shortfall.Reason);
+        Expect.AreEqual(10, shortfall.Item.count);
     }
 
     [Test]

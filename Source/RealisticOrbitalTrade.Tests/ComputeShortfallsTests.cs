@@ -23,8 +23,9 @@ internal sealed class ComputeShortfallsTests
     private static ShuttleCargoNeed Generic(
         ThingDef def,
         int required,
-        IEnumerable<Thing>? inFlight = null
-    ) => new([], [new(def, required)], inFlight ?? []);
+        IEnumerable<Thing>? inFlight = null,
+        Func<Thing, bool>? isReachable = null
+    ) => new([], [new(def, required)], inFlight ?? [], isReachable: isReachable);
 
     private static ShuttleCargoNeed Specific(
         ThingDef def,
@@ -36,13 +37,11 @@ internal sealed class ComputeShortfallsTests
         IReadOnlyList<ShuttleCargoNeed> shuttles,
         IEnumerable<Thing>? colony = null,
         IReadOnlyList<Thing>? outsideHome = null,
-        Func<Thing, bool>? isForbidden = null,
-        Func<Thing, bool>? isReachable = null
+        Func<Thing, bool>? isForbidden = null
     ) =>
         new RequiredItemShortfallCalculator(
             colony ?? [],
             isForbidden ?? (_ => false),
-            isReachable ?? (_ => true),
             () => outsideHome ?? []
         ).Compute(shuttles);
 
@@ -55,7 +54,7 @@ internal sealed class ComputeShortfallsTests
         Func<Thing, bool>? isForbidden = null,
         Func<Thing, bool>? isReachable = null
     ) =>
-        Compute([Generic(def, required, inFlight)], colony, outsideHome, isForbidden, isReachable)
+        Compute([Generic(def, required, inFlight, isReachable)], colony, outsideHome, isForbidden)
             .Single();
 
     private static void ExpectShortfall(
@@ -310,8 +309,16 @@ internal sealed class ComputeShortfallsTests
     private static ShuttleCargoNeed CutOff(
         ThingDef def,
         int required,
-        IEnumerable<Thing>? inFlight = null
-    ) => new([], [new(def, required)], inFlight ?? [], isCutOffFromLoaders: true);
+        IEnumerable<Thing>? inFlight = null,
+        Func<Thing, bool>? isReachable = null
+    ) =>
+        new(
+            [],
+            [new(def, required)],
+            inFlight ?? [],
+            isCutOffFromLoaders: true,
+            isReachable: isReachable
+        );
 
     [Test]
     public static void HaulableStockForACutOffShuttleBlamesTheShuttle()
@@ -331,10 +338,9 @@ internal sealed class ComputeShortfallsTests
         var unreachable = NewThing(def, 3);
 
         var shortfalls = Compute(
-                [CutOff(def, 10)],
+                [CutOff(def, 10, isReachable: thing => thing != unreachable)],
                 colony: [NewThing(def, 4), forbidden, unreachable],
-                isForbidden: thing => thing == forbidden,
-                isReachable: thing => thing != unreachable
+                isForbidden: thing => thing == forbidden
             )
             .Single();
 
@@ -362,6 +368,78 @@ internal sealed class ComputeShortfallsTests
 
         Expect.IsEmpty(shortfalls[0]);
         ExpectShortfall(shortfalls[1].Single(), RequiredItemShortfallReason.ShuttleOutOfReach, 10);
+    }
+
+    [Test]
+    public static void EachShuttleIsJudgedByWhatItsOwnLoadersCanReach()
+    {
+        var def = NewDef();
+        var nearFirst = NewThing(def, 10);
+        var nearSecond = NewThing(def, 10);
+
+        var shortfalls = Compute(
+            [
+                Generic(def, 10, isReachable: thing => thing == nearFirst),
+                Generic(def, 10, isReachable: thing => thing == nearSecond),
+            ],
+            colony: [nearSecond, nearFirst]
+        );
+
+        Expect.IsEmpty(shortfalls[0]);
+        Expect.IsEmpty(shortfalls[1]);
+    }
+
+    [Test]
+    public static void StockOnlyOneShuttlesLoadersCanReachIsOutOfReachForTheOther()
+    {
+        var def = NewDef();
+        var nearFirst = NewThing(def, 20);
+
+        var shortfalls = Compute(
+            [
+                Generic(def, 10, isReachable: thing => thing == nearFirst),
+                Generic(def, 10, isReachable: thing => thing != nearFirst),
+            ],
+            colony: [nearFirst]
+        );
+
+        Expect.IsEmpty(shortfalls[0]);
+        ExpectShortfall(shortfalls[1].Single(), RequiredItemShortfallReason.OutOfReach, 10);
+    }
+
+    [Test]
+    public static void ACutOffShuttleLeavesStockToAShuttleWithItsOwnLoaders()
+    {
+        var def = NewDef();
+        var nearLoaders = NewThing(def, 10);
+        var elsewhere = NewThing(def, 10);
+
+        var shortfalls = Compute(
+            [CutOff(def, 10), Generic(def, 10, isReachable: thing => thing == nearLoaders)],
+            colony: [nearLoaders, elsewhere]
+        );
+
+        ExpectShortfall(shortfalls[0].Single(), RequiredItemShortfallReason.ShuttleOutOfReach, 10);
+        Expect.IsEmpty(shortfalls[1]);
+    }
+
+    [Test]
+    public static void AShuttleStillOnItsWayLeavesStockToAShuttleWithItsOwnLoaders()
+    {
+        var def = NewDef();
+        var nearLoaders = NewThing(def, 10);
+        var elsewhere = NewThing(def, 10);
+
+        var shortfalls = Compute(
+            [
+                new([], [new(def, 10)], [], hasLanded: false),
+                Generic(def, 10, isReachable: thing => thing == nearLoaders),
+            ],
+            colony: [nearLoaders, elsewhere]
+        );
+
+        Expect.IsEmpty(shortfalls[0]);
+        Expect.IsEmpty(shortfalls[1]);
     }
 
     [Test]
