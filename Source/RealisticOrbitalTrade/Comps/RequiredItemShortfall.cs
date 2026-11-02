@@ -157,16 +157,22 @@ internal sealed class RequiredItemShortfallCalculator(
 
         // Only stock no requirement has claimed can explain what's still missing, so this waits
         // until every requirement has claimed its share.
+        List<Thing> stockLeft = [.. unclaimed.Keys];
         foreach (var requirement in requirements.Where(r => r.Needed > 0))
         {
-            shortfalls[requirement.Shuttle]
-                .Add(
-                    new(
-                        requirement.ItemWithCount(requirement.Needed),
-                        ReasonForStockNotFound(requirement),
-                        requirement.MatchesByDefOnly
-                    )
-                );
+            var into = shortfalls[requirement.Shuttle];
+            AddShortfall(
+                into,
+                requirement,
+                RequiredItemShortfallReason.ConditionChanged,
+                Claim(requirement.MatchesOtherCondition, requirement.Needed, _ => true, stockLeft)
+            );
+            AddShortfall(
+                into,
+                requirement,
+                RequiredItemShortfallReason.NotFound,
+                requirement.Needed
+            );
         }
         return shortfalls;
     }
@@ -277,18 +283,25 @@ internal sealed class RequiredItemShortfallCalculator(
         RequiredItemShortfallReason reason,
         Func<Thing, bool> isEligible,
         IReadOnlyList<Thing>? stock = null
+    ) =>
+        AddShortfall(
+            into,
+            requirement,
+            reason,
+            Claim(requirement.Matches, requirement.Needed, isEligible, stock)
+        );
+
+    private static void AddShortfall(
+        List<RequiredItemShortfall> into,
+        Requirement requirement,
+        RequiredItemShortfallReason reason,
+        int count
     )
     {
-        var claimed = Claim(requirement.Matches, requirement.Needed, isEligible, stock);
-        if (claimed > 0)
+        if (count > 0)
         {
-            requirement.Needed -= claimed;
-            into.Add(new(requirement.ItemWithCount(claimed), reason, requirement.MatchesByDefOnly));
+            requirement.Needed -= count;
+            into.Add(new(requirement.ItemWithCount(count), reason, requirement.MatchesByDefOnly));
         }
     }
-
-    private RequiredItemShortfallReason ReasonForStockNotFound(Requirement requirement) =>
-        unclaimed.Any(stock => stock.Value > 0 && requirement.MatchesOtherCondition(stock.Key))
-            ? RequiredItemShortfallReason.ConditionChanged
-            : RequiredItemShortfallReason.NotFound;
 }

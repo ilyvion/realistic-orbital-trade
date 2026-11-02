@@ -283,6 +283,78 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         Expect.AreEqual(RequiredItemShortfallReason.ConditionChanged, shortfall.Reason);
     }
 
+    private static void ExpectShortfallCounts(
+        List<RequiredItemShortfall> shortfalls,
+        int conditionChanged,
+        int notFound
+    )
+    {
+        Expect.AreEqual(
+            conditionChanged,
+            shortfalls
+                .Where(s => s.Reason == RequiredItemShortfallReason.ConditionChanged)
+                .Sum(s => s.Item.count)
+        );
+        Expect.AreEqual(
+            notFound,
+            shortfalls
+                .Where(s => s.Reason == RequiredItemShortfallReason.NotFound)
+                .Sum(s => s.Item.count)
+        );
+    }
+
+    // Regression guard: one damaged item labelled everything missing as having changed condition.
+    [Test]
+    public static void DamagedItemExplainsOnlyAsManyMissingItemsAsThereAreDamagedOnes()
+    {
+        var (intact, _) = IntactAndDamagedRequirements();
+
+        var shortfalls = new RequiredItemShortfallCalculator(
+            [MakeDamagedParka(), MakeDamagedParka()],
+            _ => false,
+            _ => true,
+            () => []
+        )
+            .Compute([new([intact.WithCount(5)], [], [])])
+            .Single();
+
+        ExpectShortfallCounts(shortfalls, conditionChanged: 2, notFound: 3);
+    }
+
+    [Test]
+    public static void DamagedItemExplainsAMissingItemForOnlyOneShuttle()
+    {
+        var (intact, _) = IntactAndDamagedRequirements();
+
+        var shortfalls = new RequiredItemShortfallCalculator(
+            [MakeDamagedParka()],
+            _ => false,
+            _ => true,
+            () => []
+        ).Compute([new([intact], [], []), new([intact], [], [])]);
+
+        ExpectShortfallCounts(shortfalls[0], conditionChanged: 1, notFound: 0);
+        ExpectShortfallCounts(shortfalls[1], conditionChanged: 0, notFound: 1);
+    }
+
+    [Test]
+    public static void DamagedItemOutsideHomeExplainsOnlyOneMissingItem()
+    {
+        var (intact, _) = IntactAndDamagedRequirements();
+        List<Thing> outsideHome = [MakeDamagedParka()];
+
+        var shortfalls = new RequiredItemShortfallCalculator(
+            [],
+            _ => false,
+            _ => true,
+            () => outsideHome
+        )
+            .Compute([new([intact.WithCount(3)], [], [])])
+            .Single();
+
+        ExpectShortfallCounts(shortfalls, conditionChanged: 1, notFound: 2);
+    }
+
     [Test]
     public static void ZeroCountNeverMatches()
     {
