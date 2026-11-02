@@ -90,6 +90,66 @@ internal sealed class OffMapNegotiatorTests
         Expect.IsTrue(Offers(scene, "RealisticOrbitalTrade.RenegotiateTrade"));
     }
 
+    private static int UnavailableLetters()
+    {
+        string label = "RealisticOrbitalTrade.NegotiatorUnavailableLetterLabel".Translate();
+        return Find.LetterStack.LettersListForReading.Count(letter => letter.Label == label);
+    }
+
+    [Test]
+    public static IEnumerator NegotiatorStayingAwaySendsOneLetter()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellAndLand(scene);
+        var lettersBefore = UnavailableLetters();
+
+        scene.MoveToOtherMap(scene.TradeAgreement!.negotiator);
+        yield return scene.TickFor(LetterCheckTicks * 3);
+
+        Expect.AreEqual(lettersBefore + 1, UnavailableLetters());
+    }
+
+    [Test]
+    public static IEnumerator NegotiatorLeavingAgainAfterReturningSendsAnotherLetter()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellAndLand(scene);
+        var negotiator = scene.TradeAgreement!.negotiator;
+        var lettersBefore = UnavailableLetters();
+
+        scene.MoveToOtherMap(negotiator);
+        yield return scene.TickFor(LetterCheckTicks);
+        scene.ReturnFromOtherMap(negotiator);
+        yield return scene.TickFor(LetterCheckTicks);
+        Expect.AreEqual(lettersBefore + 1, UnavailableLetters());
+
+        scene.MoveToOtherMap(negotiator);
+        yield return scene.TickFor(LetterCheckTicks);
+
+        Expect.AreEqual(lettersBefore + 2, UnavailableLetters());
+    }
+
+    [Test]
+    public static IEnumerator NegotiatorDyingAfterReturningSendsAnotherLetter()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellAndLand(scene);
+        var negotiator = scene.SpawnPawn();
+        scene.TradeAgreement!.negotiator = negotiator;
+        var lettersBefore = UnavailableLetters();
+
+        scene.MoveToOtherMap(negotiator);
+        yield return scene.TickFor(LetterCheckTicks);
+        scene.ReturnFromOtherMap(negotiator);
+        yield return scene.TickFor(LetterCheckTicks);
+
+        negotiator.Kill(null);
+        negotiator.Corpse.Destroy();
+        yield return scene.TickFor(LetterCheckTicks);
+
+        Expect.AreEqual(lettersBefore + 2, UnavailableLetters());
+    }
+
     [Test]
     public static IEnumerator NegotiatorOnAnotherMapCantStartADepartureRenegotiation()
     {

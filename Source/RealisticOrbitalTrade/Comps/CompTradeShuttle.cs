@@ -158,6 +158,12 @@ internal class CompTradeShuttle : ThingComp
 
     private void NotifyIfNegotiatorUnavailable()
     {
+        if (tradeAgreement is { NegotiatorAvailable: true })
+        {
+            tradeAgreement.NegotiatorUnavailableLetterSent = false;
+            return;
+        }
+
         if (tradeAgreement is not { ShouldSendNegotiatorUnavailableLetter: true })
         {
             return;

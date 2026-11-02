@@ -442,8 +442,8 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         negotiator.Spawned && negotiator.Map == (FirstSpawnedToTraderShuttle?.Map ?? tradeShip.Map);
 
     // Set once the player has been notified their negotiator is unavailable, so the letter is
-    // only sent once per trade even though availability is checked repeatedly. Cleared when a
-    // new negotiator registers, so a later death during the same trade sends a fresh letter.
+    // only sent once per absence even though availability is checked repeatedly. Cleared while the
+    // negotiator is available and when a new one registers, so the next loss sends a fresh letter.
     public bool NegotiatorUnavailableLetterSent;
 
     public bool ShouldSendNegotiatorUnavailableLetter =>

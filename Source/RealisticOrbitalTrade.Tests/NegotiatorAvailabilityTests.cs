@@ -3,7 +3,7 @@ using DevTools.Testing;
 namespace RealisticOrbitalTrade.Tests;
 
 // A despawned negotiator is unavailable until the player registers a replacement
-// (JobDriver_RegisterAsNegotiator), and the player is told about it once.
+// (JobDriver_RegisterAsNegotiator), and the player is told about it once per absence.
 [TestFixture(TestType.MainMenu)]
 internal sealed class NegotiatorAvailabilityTests
 {

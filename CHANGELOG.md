@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed losing the rest of a partly loaded stack of sold goods also counting the units already loaded or being carried to the shuttle as lost. That overstated the loss, could stop spare stock from replacing it, and left the loaded units unpaid for.
 - Fixed spare stock replacing lost sold goods being taken from goods already sold in the same trade, which left the shuttle short without asking you to renegotiate.
 - Fixed losing a stack formed from separately sold stacks of goods only counting part of it as lost, which left the shuttle waiting for goods that no longer existed.
+- Fixed no letter being sent when a negotiator who had left and come back became unavailable again, for example by dying.
 
 ## [0.16.0] - 2026-10-31
 
