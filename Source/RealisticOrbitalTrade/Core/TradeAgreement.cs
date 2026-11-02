@@ -82,6 +82,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             );
         }
 
+        var rowThing = MinifiedFormOf(tradeable.AnyThing);
         var needed = 0;
         foreach (
             var ship in ToTraderTransportShips.Where(ship => ship.shipThing is { Destroyed: false })
@@ -96,7 +97,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             {
                 remaining += CompTradeShuttle
                     .ComputeRemaining(tradeShuttle.requiredSpecificItems, loaded)
-                    .Where(item => item.Matches(tradeable.AnyThing))
+                    .Where(item => item.Matches(rowThing))
                     .Sum(item => item.count);
             }
             if (ship.shipThing.Map is { } map)
@@ -108,7 +109,11 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             }
             needed += Math.Max(0, remaining);
         }
-        return needed;
+        // Identical minified things share one requirement but have a row each, so a row only owes
+        // what's sold from its own thing.
+        return rowThing is MinifiedThing
+            ? Math.Min(needed, thingsSoldToTrader.Where(t => t.thing == rowThing).Sum(t => t.Count))
+            : needed;
     }
 
     /// <summary>
@@ -135,7 +140,8 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     /// that method, which other mods patch to return cached tradeables from earlier calls, this
     /// only ever returns an entry of <paramref name="tradeables"/>, and also works without a trader
     /// in <see cref="TradeSession"/> (as once another mod closes it), matching as if the trader
-    /// will trade everything.
+    /// will trade everything. A minified thing, given as itself or as its inner thing, only matches
+    /// its own row.
     /// </summary>
     internal static Tradeable? MatchingTradeable(Thing? thing, IReadOnlyList<Tradeable> tradeables)
     {
@@ -145,21 +151,38 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         }
         foreach (var tradeable in tradeables)
         {
-            if (tradeable is not { HasAnyThing: true })
+            if (tradeable is not { HasAnyThing: true } || tradeable.AnyThing is not { } rowThing)
             {
                 continue;
             }
-            var mode =
-                TradeSession.trader == null || tradeable.TraderWillTrade
-                    ? TransferAsOneMode.Normal
-                    : TransferAsOneMode.InactiveTradeable;
-            if (TransferableUtility.TransferAsOne(thing, tradeable.AnyThing, mode))
+            bool matches;
+            if (MinifiedFormOf(thing) is MinifiedThing || MinifiedFormOf(rowThing) is MinifiedThing)
+            {
+                matches = thing.GetInnerIfMinified() == rowThing;
+            }
+            else
+            {
+                var mode =
+                    TradeSession.trader == null || tradeable.TraderWillTrade
+                        ? TransferAsOneMode.Normal
+                        : TransferAsOneMode.InactiveTradeable;
+                matches = TransferableUtility.TransferAsOne(thing, rowThing, mode);
+            }
+            if (matches)
             {
                 return tradeable;
             }
         }
         return null;
     }
+
+    /// <summary>
+    /// The minified thing holding <paramref name="thing"/>, or else <paramref name="thing"/>
+    /// itself. <see cref="Tradeable.AnyThing"/> gives a minified thing's inner thing, but a
+    /// requirement only matches the minified thing.
+    /// </summary>
+    private static Thing MinifiedFormOf(Thing thing) =>
+        thing.ParentHolder as MinifiedThing ?? thing;
 
     protected int loadID = -1;
 
@@ -2202,17 +2225,10 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                         {
                             var tradedThingDef = tradeable.ThingDef;
 
-                            // A row's AnyThing is the inner thing, which is what gives every
-                            // minified thing a row of its own. A destroyed minified thing has no
-                            // inner thing to match against.
                             bool IsThisTradeable(Thing? t)
                             {
                                 return t is { Destroyed: false }
-                                    && (
-                                        t is MinifiedThing
-                                            ? t.GetInnerIfMinified() == tradeable.AnyThing
-                                            : MatchingTradeable(t, [tradeable]) == tradeable
-                                    );
+                                    && MatchingTradeable(t, [tradeable]) == tradeable;
                             }
 
                             // Take things off the soldToTrader list. A sold def can span several

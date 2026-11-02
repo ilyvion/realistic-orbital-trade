@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed losing a stack formed from separately sold stacks of goods only counting part of it as lost, which left the shuttle waiting for goods that no longer existed.
 - Fixed no letter being sent when a negotiator who had left and come back became unavailable again, for example by dying.
 - Fixed renegotiating a downed animal or other pawn off a sale leaving it stuck on the shuttle, where it could leave with the trader without being paid for, and logging an error. It's now unloaded onto the map.
+- Fixed several problems with selling minified items, such as packed furniture. Renegotiating showed a sold item on an extra row, and a trader leaving early took loaded items off the sale, leaving them unpaid for. Once the shuttle had landed, a sold item could be sold again to another trader, and loading anything onto the shuttle removed its protection from other colony jobs.
 
 ## [0.16.0] - 2026-10-31
 
