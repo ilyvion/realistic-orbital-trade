@@ -125,6 +125,97 @@ internal sealed class MissingCargoEndToEndTests
     }
 
     [Test]
+    public static IEnumerator AWalledOffShuttleIsBlamedRatherThanTheGoods()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(RimWorld.ThingDefOf.Steel, SteelToSell);
+        yield return scene.SellAndWaitForLanding(RimWorld.ThingDefOf.Steel, SteelToSell);
+
+        var comp = FirstShuttle(scene);
+        scene.WallOff(comp.parent);
+        yield return scene.TickFor(AutoloadCheckTicks);
+
+        var shortfall = comp.requiredItemShortfalls.Single();
+        Expect.AreEqual(RequiredItemShortfallReason.ShuttleOutOfReach, shortfall.Reason);
+        Expect.AreEqual(SteelToSell, shortfall.Item.count);
+        var inspect = comp.CompInspectStringExtra()!;
+        Expect.IsTrue(
+            inspect.Contains(
+                "RealisticOrbitalTrade.RequiredItemsShuttleOutOfReachInspectString".Translate(),
+                StringComparison.Ordinal
+            ),
+            "The inspect string doesn't say the shuttle is out of reach"
+        );
+        Expect.IsFalse(
+            inspect.Contains(
+                "RealisticOrbitalTrade.RequiredItemsOutOfReachInspectString".Translate(),
+                StringComparison.Ordinal
+            ),
+            "The inspect string blames the path to the goods"
+        );
+    }
+
+    [Test]
+    public static IEnumerator GoodsNobodyCanReachStayOutOfReachWhenTheShuttleIsWalledOffToo()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(steel, SteelToSell);
+        yield return scene.SellAndWaitForLanding(steel, SteelToSell);
+
+        var comp = FirstShuttle(scene);
+        scene.WallOff(comp.parent);
+        scene.WallOffStacksOf(steel, withForbiddenDoor: false);
+        yield return scene.TickFor(AutoloadCheckTicks);
+
+        Expect.AreEqual(
+            RequiredItemShortfallReason.OutOfReach,
+            comp.requiredItemShortfalls.Single().Reason
+        );
+    }
+
+    [Test]
+    public static IEnumerator LostGoodsAreSubstitutedWhileTheShuttleIsWalledOff()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(steel, SteelToSell);
+        scene.PlaceOnMap(steel, SteelToSell, SpareSteelOffset);
+        yield return scene.SellAndWaitForLanding(steel, SteelToSell);
+
+        scene.WallOff(FirstShuttle(scene).parent);
+        var agreement = scene.TradeAgreement!;
+        agreement.thingsSoldToTrader.First().thing.Destroy();
+
+        Expect.IsFalse(agreement.RenegotiationRequired, "The spare stock didn't replace the loss");
+    }
+
+    [Test]
+    public static IEnumerator LostGoodsArentSubstitutedWithStockNobodyCanReachWhileTheShuttleIsWalledOff()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(steel, SteelToSell);
+        scene.PlaceOnMap(steel, SteelToSell, SpareSteelOffset);
+        yield return scene.SellAndWaitForLanding(steel, SteelToSell);
+
+        scene.WallOff(FirstShuttle(scene).parent);
+        var agreement = scene.TradeAgreement!;
+        var sold = agreement.thingsSoldToTrader.First().thing;
+        foreach (var stack in SteelOnMap(scene).Where(stack => stack != sold))
+        {
+            scene.WallOff(stack);
+        }
+        sold.Destroy();
+
+        Expect.IsTrue(agreement.RenegotiationRequired, "Stock nobody can reach replaced the loss");
+    }
+
+    [Test]
     public static void WallingOffGoodsMovesColonistsOutOfTheRing()
     {
         var steel = RimWorld.ThingDefOf.Steel;

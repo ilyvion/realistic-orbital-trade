@@ -223,6 +223,15 @@ internal class CompTradeShuttle : ThingComp
                 "RealisticOrbitalTrade.RequiredItemsOutsideHomeInspectString".Translate()
             );
         }
+        else if (HasShortfall(RequiredItemShortfallReason.ShuttleOutOfReach))
+        {
+#if v1_6_OR_GREATER
+            _ =
+#endif
+            stringBuilder.AppendInNewLine(
+                "RealisticOrbitalTrade.RequiredItemsShuttleOutOfReachInspectString".Translate()
+            );
+        }
         else if (HasShortfall(RequiredItemShortfallReason.OutOfReach))
         {
 #if v1_6_OR_GREATER
@@ -386,17 +395,11 @@ internal class CompTradeShuttle : ThingComp
         new(
             ComputeRemaining(requiredSpecificItems, Transporter.innerContainer),
             CalculateRemainingGenericItems(Shuttle.requiredItems, Transporter.innerContainer),
-            Utils.ThingsCarriedTowardTransporter(Transporter, map)
+            Utils.ThingsCarriedTowardTransporter(Transporter, map),
+            parent.Spawned && IsCutOffFromLoaders(parent)
         );
 
-    /// <summary>
-    /// Whether a colony pawn able to load <paramref name="shuttle"/>, or any shuttle if it hasn't
-    /// landed yet, can get to a thing. Claims everything is reachable while no pawn is able to load
-    /// anything at all, since the things aren't what's in the way then.
-    /// </summary>
-    internal static Func<Thing, bool> ReachableByLoaders(Map map, Thing? shuttle)
-    {
-        List<Pawn> capable =
+    private static List<Pawn> PawnsAbleToLoad(Map map) =>
         [
             .. map
                 .mapPawns.SpawnedPawnsInFaction(Faction.OfPlayer)
@@ -407,6 +410,29 @@ internal class CompTradeShuttle : ThingComp
                     && pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation)
                 ),
         ];
+
+    private static bool CanReachToLoad(Pawn pawn, Thing shuttle) =>
+        pawn.CanReach(shuttle, PathEndMode.Touch, pawn.NormalMaxDanger());
+
+    /// <summary>
+    /// Whether the colony has pawns able to load <paramref name="shuttle"/> but none of them can
+    /// get to it.
+    /// </summary>
+    internal static bool IsCutOffFromLoaders(Thing shuttle)
+    {
+        var capable = PawnsAbleToLoad(shuttle.Map);
+        return capable.Count > 0 && !capable.Any(pawn => CanReachToLoad(pawn, shuttle));
+    }
+
+    /// <summary>
+    /// Whether a colony pawn able to load <paramref name="shuttle"/>, or any shuttle if it hasn't
+    /// landed yet, can get to a thing. Any pawn able to load counts while none of them can get to
+    /// <paramref name="shuttle"/>. Claims everything is reachable while no pawn is able to load
+    /// anything at all, since the things aren't what's in the way then.
+    /// </summary>
+    internal static Func<Thing, bool> ReachableByLoaders(Map map, Thing? shuttle)
+    {
+        var capable = PawnsAbleToLoad(map);
         if (capable.Count == 0)
         {
             return _ => true;
@@ -414,15 +440,14 @@ internal class CompTradeShuttle : ThingComp
 
         List<Pawn> loaders =
         [
-            .. capable.Where(pawn =>
-                shuttle == null || pawn.CanReach(shuttle, PathEndMode.Touch, pawn.NormalMaxDanger())
-            ),
+            .. capable.Where(pawn => shuttle == null || CanReachToLoad(pawn, shuttle)),
         ];
+        var searchers = loaders.Count > 0 ? loaders : capable;
         return thing =>
         {
             var target = thing.SpawnedParentOrMe;
             return target != null
-                && loaders.Any(pawn => pawn.CanReach(target, PathEndMode.Touch, Danger.Deadly));
+                && searchers.Any(pawn => pawn.CanReach(target, PathEndMode.Touch, Danger.Deadly));
         };
     }
 

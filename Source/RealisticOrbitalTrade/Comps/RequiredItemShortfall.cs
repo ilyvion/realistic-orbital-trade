@@ -5,6 +5,7 @@ internal enum RequiredItemShortfallReason
     Forbidden,
     OutsideHome,
     OutOfReach,
+    ShuttleOutOfReach,
     ConditionChanged,
     NotFound,
 }
@@ -46,13 +47,15 @@ internal sealed class RequiredItemShortfall(
 internal sealed class ShuttleCargoNeed(
     IEnumerable<ThingDefCountWithRequirements> remainingSpecificItems,
     IEnumerable<ThingDefCount> remainingGenericItems,
-    IEnumerable<Thing> inFlightItems
+    IEnumerable<Thing> inFlightItems,
+    bool isCutOffFromLoaders = false
 )
 {
     internal IEnumerable<ThingDefCountWithRequirements> RemainingSpecificItems { get; } =
         remainingSpecificItems;
     internal IEnumerable<ThingDefCount> RemainingGenericItems { get; } = remainingGenericItems;
     internal IEnumerable<Thing> InFlightItems { get; } = inFlightItems;
+    internal bool IsCutOffFromLoaders { get; } = isCutOffFromLoaders;
 }
 
 /// <summary>
@@ -110,19 +113,31 @@ internal sealed class RequiredItemShortfallCalculator(
         }
 
         var requirements = BuildRequirements(shuttles);
+        var shortfalls = shuttles.Select(_ => new List<RequiredItemShortfall>()).ToList();
 
         // Everything colonists can haul is handed out first, so stock they can't haul only ever
         // explains what's left over.
         foreach (var requirement in requirements)
         {
-            requirement.Needed -= Claim(
+            var haulable = Claim(
                 requirement.Matches,
                 requirement.Needed,
                 thing => !isForbidden(thing) && IsReachable(thing)
             );
+            requirement.Needed -= haulable;
+            if (haulable > 0 && shuttles[requirement.Shuttle].IsCutOffFromLoaders)
+            {
+                shortfalls[requirement.Shuttle]
+                    .Add(
+                        new(
+                            requirement.ItemWithCount(haulable),
+                            RequiredItemShortfallReason.ShuttleOutOfReach,
+                            requirement.MatchesByDefOnly
+                        )
+                    );
+            }
         }
 
-        var shortfalls = shuttles.Select(_ => new List<RequiredItemShortfall>()).ToList();
         foreach (var requirement in requirements.Where(r => r.Needed > 0))
         {
             var into = shortfalls[requirement.Shuttle];

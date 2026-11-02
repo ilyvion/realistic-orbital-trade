@@ -307,6 +307,63 @@ internal sealed class ComputeShortfallsTests
         ExpectShortfall(shortfall, RequiredItemShortfallReason.OutOfReach, 7);
     }
 
+    private static ShuttleCargoNeed CutOff(
+        ThingDef def,
+        int required,
+        IEnumerable<Thing>? inFlight = null
+    ) => new([], [new(def, required)], inFlight ?? [], isCutOffFromLoaders: true);
+
+    [Test]
+    public static void HaulableStockForACutOffShuttleBlamesTheShuttle()
+    {
+        var def = NewDef();
+
+        var shortfall = Compute([CutOff(def, 10)], colony: [NewThing(def, 10)]).Single().Single();
+
+        ExpectShortfall(shortfall, RequiredItemShortfallReason.ShuttleOutOfReach, 10);
+    }
+
+    [Test]
+    public static void ACutOffShuttleLeavesOtherReasonsOnTheirOwnAmounts()
+    {
+        var def = NewDef();
+        var forbidden = NewThing(def, 2);
+        var unreachable = NewThing(def, 3);
+
+        var shortfalls = Compute(
+                [CutOff(def, 10)],
+                colony: [NewThing(def, 4), forbidden, unreachable],
+                isForbidden: thing => thing == forbidden,
+                isReachable: thing => thing != unreachable
+            )
+            .Single();
+
+        Expect.AreEqual(4, shortfalls.Count);
+        ExpectShortfall(shortfalls[0], RequiredItemShortfallReason.ShuttleOutOfReach, 4);
+        ExpectShortfall(shortfalls[1], RequiredItemShortfallReason.Forbidden, 2);
+        ExpectShortfall(shortfalls[2], RequiredItemShortfallReason.OutOfReach, 3);
+        ExpectShortfall(shortfalls[3], RequiredItemShortfallReason.NotFound, 1);
+    }
+
+    [Test]
+    public static void ACutOffShuttleDoesntBlameItselfForCargoAlreadyInFlight()
+    {
+        var def = NewDef();
+
+        Expect.IsEmpty(Compute([CutOff(def, 10, inFlight: [NewThing(def, 10)])]).Single());
+    }
+
+    [Test]
+    public static void OnlyTheCutOffShuttleOfASplitSaleIsBlamed()
+    {
+        var def = NewDef();
+
+        var shortfalls = Compute([Generic(def, 10), CutOff(def, 10)], colony: [NewThing(def, 20)]);
+
+        Expect.IsEmpty(shortfalls[0]);
+        ExpectShortfall(shortfalls[1].Single(), RequiredItemShortfallReason.ShuttleOutOfReach, 10);
+    }
+
     [Test]
     public static void UnreachableStockIsFineWhenReachableStockCoversTheNeed()
     {
