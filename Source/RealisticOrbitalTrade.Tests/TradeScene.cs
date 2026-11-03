@@ -70,6 +70,9 @@ internal sealed class TradeScene : IDisposable
     private ulong sceneRandState;
     private bool sceneRandSetAside;
 
+    // The storyteller setting before the scene turned it off, put back in Dispose.
+    private readonly bool storytellerWasEnabled;
+
     internal Map Map { get; }
     internal ThingDef SilverDef { get; } = RimWorld.ThingDefOf.Silver;
     internal TradeShip TradeShip { get; }
@@ -117,6 +120,10 @@ internal sealed class TradeScene : IDisposable
 
         // Only the test advances time, so the game's own ticking can't land between two of its ticks.
         Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+        // Random incidents (visitor groups and their gifts among them) put silver and pawns on the map
+        // mid-test, so the storyteller stays off while a scene runs.
+        storytellerWasEnabled = DebugSettings.enableStoryteller;
+        DebugSettings.enableStoryteller = false;
         Prefs.AutosaveIntervalDays = NoAutosaveIntervalDays;
         (settings ?? SettingsSnapshot.Defaults).Apply();
 
@@ -1232,6 +1239,7 @@ internal sealed class TradeScene : IDisposable
 
     public void Dispose()
     {
+        DebugSettings.enableStoryteller = storytellerWasEnabled;
         if (!sceneRandSetAside)
         {
             Rand.StateCompressed = randStateOutsideScene;
