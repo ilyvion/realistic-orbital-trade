@@ -848,15 +848,13 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                     ),
                 ];
                 var droppedCargo = DroppedCargoLeftInColony(sameGoods);
-                var lostCount = Math.Min(
-                    soldCount,
-                    Math.Max(
-                        0,
-                        stillToLoad.Sum(s => s.count)
-                            - SoldStockLeftInColony(sameGoods)
-                            - droppedCargo.Sum(s => s.count)
-                    )
+                var uncoveredCount = Math.Max(
+                    0,
+                    stillToLoad.Sum(s => s.count)
+                        - SoldStockLeftInColony(sameGoods)
+                        - droppedCargo.Sum(s => s.count)
                 );
+                var lostCount = Math.Min(soldCount, uncoveredCount);
                 KeepSaleRecorded(soldCount - lostCount, sameGoods, droppedCargo);
                 CancelHaulingJobFor(thing);
 
@@ -864,7 +862,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                 // stock, which happens because hauling treats same-def stacks as fungible (see
                 // ReconcileReservation). A substitute leaves required cargo untouched too, since
                 // its count was already covered by it, see TrySubstituteFor.
-                if (lostCount > 0 && !TrySubstituteFor(thing, lostCount))
+                if (lostCount > 0 && !TrySubstituteFor(thing, lostCount, uncoveredCount))
                 {
                     ReduceRequiredCargoStillToLoad(thing, stillToLoad, lostCount);
                     actualShortfall = true;
@@ -1164,7 +1162,11 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     //
     // Capacity is also net of what other trades have claimed from the stack. A claim by this trade's
     // own hauler stays in it: those goods go towards the same required cargo being covered here.
-    private bool TrySubstituteFor(Thing thing, int lostCount)
+    //
+    // Spare stock has to cover all of uncoveredCount, the need before it's capped at the lost
+    // stack's count, since goods the colony already holds for other sold stacks can't also stand in.
+    // Only lostCount units are recorded as sold.
+    private bool TrySubstituteFor(Thing thing, int lostCount, int uncoveredCount)
     {
         var shuttle = FirstSpawnedToTraderShuttle;
         var map = shuttle?.Map ?? tradeShip.Map;
@@ -1189,7 +1191,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
 
         var allocation = AllocateSubstitutes(
             thing,
-            lostCount,
+            uncoveredCount,
             [.. ToTraderTradeShuttleComps.SelectMany(comp => comp.requiredSpecificItems)],
             [.. ToTraderTransportShips.SelectMany(ship => ship.ShuttleComp.requiredItems)],
             sendableItems
@@ -1199,10 +1201,18 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             return false;
         }
 
+        // Taking the first lostCount units of the allocation is the same as allocating lostCount.
+        var recorded = lostCount;
         foreach (var (candidate, count) in allocation)
         {
-            AddSaleRecord(candidate, count);
-            AddReservation(candidate, count);
+            var take = Math.Min(count, recorded);
+            if (take <= 0)
+            {
+                break;
+            }
+            AddSaleRecord(candidate, take);
+            AddReservation(candidate, take);
+            recorded -= take;
         }
         return true;
     }

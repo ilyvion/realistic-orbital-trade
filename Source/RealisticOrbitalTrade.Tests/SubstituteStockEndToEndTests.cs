@@ -488,6 +488,31 @@ internal sealed class SubstituteStockEndToEndTests
         Expect.AreEqual(0, RecordedOn(agreement, unsold!), "Unsold stock was sold for a real loss");
     }
 
+    // A hauler claiming the dropped goods again releases their protection, so the stack reads as
+    // spare. Those goods still go towards the 150 sold, so the 45 + 30 can't also stand in for the loss.
+    [Test]
+    public static IEnumerator GoodsDroppedFromASoldStackAndClaimedAgainDontHideAShortage()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        Thing? unsold = null;
+        yield return SellTwoStacksAndAddStock(
+            scene,
+            FullStack - DroppedCount,
+            stack => unsold = stack
+        );
+        var agreement = scene.TradeAgreement!;
+        var dropped = DropHauledGoods(scene, agreement.thingsSoldToTrader[0].thing, DroppedCount);
+        _ = agreement.ReduceReservation(dropped, DroppedCount);
+
+        agreement.thingsSoldToTrader[1].thing.Destroy();
+
+        Expect.IsTrue(agreement.RenegotiationRequired, "A real shortage went unreported");
+        Expect.AreEqual(FullStack, agreement.lostSoldItems[0].count, "The loss has the wrong size");
+        Expect.AreEqual(FullStack, Required(agreement), "Required cargo fell by the wrong amount");
+        Expect.AreEqual(0, RecordedOn(agreement, dropped), "Dropped goods were sold twice");
+        Expect.AreEqual(0, RecordedOn(agreement, unsold!), "Unsold stock was sold for a real loss");
+    }
+
     // With 45 + 30 + 75 on the map nothing is short, and the dropped goods stay part of what the
     // sold stack's record already covers.
     [Test]

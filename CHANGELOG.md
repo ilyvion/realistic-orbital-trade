@@ -48,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed a trade shuttle on a map that isn't a player home giving the wrong reason for sold goods lying outside the home area and outside any storage. They now read 'outside the home area', as they do on a home map.
 - Fixed renegotiating one row of goods split across several shuttles down to fewer going wrong when another row held the same item in a different quality or condition. A shuttle could keep goods it no longer needed while another waited for them, and the reduction could come off the other row's goods.
 - Fixed goods a colonist dropped on the way to a trade shuttle not counting towards a sale when another stack of sold goods was lost, which could ask you to renegotiate even though the colony still had enough.
+- Fixed goods a colonist dropped and then picked up again on the way to a trade shuttle being counted twice when another stack of sold goods was lost, which could hide a shortage instead of asking you to renegotiate.
 
 ## [0.16.0] - 2026-10-31
 
