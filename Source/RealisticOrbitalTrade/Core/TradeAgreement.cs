@@ -847,11 +847,17 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                         (ship, StillToLoadOnto(ship, thing, sameGoods))
                     ),
                 ];
+                var droppedCargo = DroppedCargoLeftInColony(sameGoods);
                 var lostCount = Math.Min(
                     soldCount,
-                    Math.Max(0, stillToLoad.Sum(s => s.count) - SoldStockLeftInColony(sameGoods))
+                    Math.Max(
+                        0,
+                        stillToLoad.Sum(s => s.count)
+                            - SoldStockLeftInColony(sameGoods)
+                            - droppedCargo.Sum(s => s.count)
+                    )
                 );
-                KeepSaleRecorded(soldCount - lostCount, sameGoods);
+                KeepSaleRecorded(soldCount - lostCount, sameGoods, droppedCargo);
                 CancelHaulingJobFor(thing);
 
                 // Nothing is lost when the deal's need for this stack is already covered by other
@@ -997,6 +1003,39 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     }
 
     /// <summary>
+    /// How much of the goods <paramref name="sameGoods"/> selects each stack on the map holds under
+    /// this trade's protection beyond its sale records: cargo a hauler dropped (see
+    /// <see cref="ProtectDroppedCargo"/>). It's counted apart from spare stock so that it can make
+    /// up a sold stack's shortfall against its own record before covering anything else.
+    /// </summary>
+    private List<(Thing stack, int count)> DroppedCargoLeftInColony(Func<Thing, bool> sameGoods)
+    {
+        var inFlight = ToTraderTransportShips.SelectMany(AboardOrCarriedTo).ToHashSet();
+        return
+        [
+            .. reservedTraderThings
+                .Where(reserved =>
+                    reserved.thing is { Spawned: true }
+                    && !inFlight.Contains(reserved.thing)
+                    && sameGoods(reserved.thing)
+                )
+                .Select(reserved =>
+                    (
+                        reserved.thing,
+                        Math.Min(
+                            reserved.Count - SoldCountOf(reserved.thing),
+                            UnsoldCount(reserved.thing)
+                        )
+                    )
+                )
+                .Where(stack => stack.Item2 > 0),
+        ];
+    }
+
+    private int SoldCountOf(Thing thing) =>
+        thingsSoldToTrader.Where(t => t.thing == thing).Sum(t => t.Count);
+
+    /// <summary>
     /// Reserves sold stock left in the colony for what the shuttles still have to load beyond what
     /// this trade's reservations and hauling claims already cover. Hauling releases reservations
     /// from whichever of a row's stacks comes first, so losing the stack still reserved can leave
@@ -1029,21 +1068,31 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
 
     /// <summary>
     /// Records up to <paramref name="count"/> units of what's aboard or being carried to the
-    /// shuttles as sold, for goods whose sale record named a stack they were split off from.
+    /// shuttles, then of <paramref name="droppedCargo"/>, as sold, for goods standing in for a
+    /// destroyed stack's sale record.
     /// </summary>
-    private void KeepSaleRecorded(int count, Func<Thing, bool> sameGoods)
+    private void KeepSaleRecorded(
+        int count,
+        Func<Thing, bool> sameGoods,
+        List<(Thing stack, int count)> droppedCargo
+    )
     {
         foreach (var thing in ToTraderTransportShips.SelectMany(AboardOrCarriedTo).Where(sameGoods))
         {
-            if (count <= 0)
-            {
-                return;
-            }
-
             var take = Math.Min(count, UnsoldCount(thing));
             if (take > 0)
             {
                 AddSaleRecord(thing, take);
+                count -= take;
+            }
+        }
+
+        foreach (var (stack, droppedCount) in droppedCargo)
+        {
+            var take = Math.Min(count, droppedCount);
+            if (take > 0)
+            {
+                AddSaleRecord(stack, take);
                 count -= take;
             }
         }

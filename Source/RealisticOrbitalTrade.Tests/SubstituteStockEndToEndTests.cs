@@ -10,7 +10,9 @@ internal sealed class SubstituteStockEndToEndTests
 {
     private const int FullStack = 75;
     private const int LoadListCheckTicks = 120;
+    private const int DroppedCount = 30;
     private static readonly IntVec3 SpareSteelOffset = new(6, 0, 0);
+    private static readonly IntVec3 DroppedCargoOffset = new(-8, 0, 0);
 
     private static ThingDef Steel => RimWorld.ThingDefOf.Steel;
 
@@ -357,5 +359,182 @@ internal sealed class SubstituteStockEndToEndTests
 
         Expect.AreEqual(FullStack, Required(agreement), "Required cargo fell by the wrong amount");
         Expect.AreEqual(0, agreement.ReservedCountFor(claimed), "The claimed stock was reserved");
+    }
+
+    // Sells two stacks, then waits for the shuttle's load list, which protecting dropped goods needs.
+    private static IEnumerator SellTwoStacksAndAddStock(
+        TradeScene scene,
+        int unsold,
+        Action<Thing> unsoldStack
+    )
+    {
+        yield return SellTwoStacks(scene);
+        var agreement = scene.TradeAgreement!;
+        scene.PlaceOnMap(Steel, unsold, SpareSteelOffset);
+        unsoldStack(
+            scene
+                .Map.listerThings.ThingsOfDef(Steel)
+                .First(stack => agreement.thingsSoldToTrader.All(sold => sold.thing != stack))
+        );
+        yield return scene.TickSinglyUntil(() =>
+            agreement.toTraderTransportShip!.TransporterComp.AnythingLeftToLoad
+        );
+    }
+
+    // What an interrupted hauler leaves behind: goods split off a stack, back on the ground and
+    // protected for the trade, with a sold stack's reservation released by the hauler's claim.
+    private static Thing DropHauledGoods(TradeScene scene, Thing source, int count)
+    {
+        var agreement = scene.TradeAgreement!;
+        _ = agreement.ReduceReservation(agreement.thingsSoldToTrader[0].thing, count);
+        var dropped = source.SplitOff(count);
+        scene.Track(dropped);
+        _ = GenPlace.TryPlaceThing(
+            dropped,
+            scene.Map.Center + DroppedCargoOffset,
+            scene.Map,
+            ThingPlaceMode.Near
+        );
+        agreement.ProtectDroppedCargo(
+            agreement.toTraderTransportShip!.TransporterComp,
+            dropped,
+            count
+        );
+        Expect.AreEqual(count, agreement.ReservedCountFor(dropped), "The goods aren't protected");
+        Expect.AreEqual(0, RecordedOn(agreement, dropped), "Dropping recorded a sale");
+        return dropped;
+    }
+
+    // The sold stack left, the unsold stack's 45 and the 30 dropped from it hold all 150 sold.
+    [Test]
+    public static IEnumerator DroppedGoodsHelpCoverALoss()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        Thing? unsold = null;
+        yield return SellTwoStacksAndAddStock(scene, FullStack, stack => unsold = stack);
+        var agreement = scene.TradeAgreement!;
+        var sale = scene.CurrentSale!;
+        var left = agreement.thingsSoldToTrader[0].thing;
+        var dropped = DropHauledGoods(scene, unsold!, DroppedCount);
+
+        agreement.thingsSoldToTrader[1].thing.Destroy();
+
+        Expect.IsFalse(agreement.RenegotiationRequired, "Enough stock forced a renegotiation");
+        Expect.IsEmpty(agreement.lostSoldItems);
+        Expect.AreEqual(
+            FullStack * 2,
+            Required(agreement),
+            "A covered loss changed required cargo"
+        );
+        Expect.AreEqual(FullStack, RecordedOn(agreement, left), "The sold stack's record changed");
+        Expect.AreEqual(DroppedCount, RecordedOn(agreement, dropped), "Dropped goods aren't sold");
+        Expect.AreEqual(
+            FullStack - DroppedCount,
+            RecordedOn(agreement, unsold!),
+            "The unsold stack didn't stand in for the rest"
+        );
+
+        scene.ResumeColonistsHauling();
+        yield return scene.WaitForQuestToEnd();
+
+        Expect.AreEqual(QuestState.EndedSuccess, sale.Quest?.State, "Trade quest didn't succeed");
+        Expect.AreEqual(sale.TraderCountBefore + (FullStack * 2), scene.HeldByTrader(Steel));
+        Expect.AreEqual(0, scene.CountOnMap(Steel), "The stock covering the loss wasn't loaded");
+    }
+
+    // Dropped goods that merged into a stack make up only part of it.
+    [Test]
+    public static IEnumerator GoodsDroppedOntoAnUnsoldStackHelpCoverALoss()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        Thing? unsold = null;
+        yield return SellTwoStacksAndAddStock(scene, FullStack, stack => unsold = stack);
+        var agreement = scene.TradeAgreement!;
+        _ = agreement.ReduceReservation(agreement.thingsSoldToTrader[0].thing, DroppedCount);
+        agreement.ProtectDroppedCargo(
+            agreement.toTraderTransportShip!.TransporterComp,
+            unsold!,
+            DroppedCount
+        );
+
+        agreement.thingsSoldToTrader[1].thing.Destroy();
+
+        Expect.IsFalse(agreement.RenegotiationRequired, "Enough stock forced a renegotiation");
+        Expect.AreEqual(FullStack * 2, Recorded(agreement), "Records don't cover the sale");
+        Expect.AreEqual(FullStack, RecordedOn(agreement, unsold!), "The stack isn't all sold");
+    }
+
+    // Goods dropped from a sold stack only make up what that stack's record says it should hold, so
+    // the colony's 45 + 45 + 30 is 30 short of the 150 sold.
+    [Test]
+    public static IEnumerator GoodsDroppedFromASoldStackDontHideAShortage()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        Thing? unsold = null;
+        yield return SellTwoStacksAndAddStock(
+            scene,
+            FullStack - DroppedCount,
+            stack => unsold = stack
+        );
+        var agreement = scene.TradeAgreement!;
+        var dropped = DropHauledGoods(scene, agreement.thingsSoldToTrader[0].thing, DroppedCount);
+
+        agreement.thingsSoldToTrader[1].thing.Destroy();
+
+        Expect.IsTrue(agreement.RenegotiationRequired, "A real shortage went unreported");
+        Expect.AreEqual(FullStack, agreement.lostSoldItems[0].count, "The loss has the wrong size");
+        Expect.AreEqual(FullStack, Required(agreement), "Required cargo fell by the wrong amount");
+        Expect.AreEqual(0, RecordedOn(agreement, dropped), "Dropped goods were sold twice");
+        Expect.AreEqual(0, RecordedOn(agreement, unsold!), "Unsold stock was sold for a real loss");
+    }
+
+    // With 45 + 30 + 75 on the map nothing is short, and the dropped goods stay part of what the
+    // sold stack's record already covers.
+    [Test]
+    public static IEnumerator GoodsDroppedFromASoldStackAreNotSoldAgain()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        Thing? unsold = null;
+        yield return SellTwoStacksAndAddStock(scene, FullStack, stack => unsold = stack);
+        var agreement = scene.TradeAgreement!;
+        var sale = scene.CurrentSale!;
+        var dropped = DropHauledGoods(scene, agreement.thingsSoldToTrader[0].thing, DroppedCount);
+
+        agreement.thingsSoldToTrader[1].thing.Destroy();
+
+        Expect.IsFalse(agreement.RenegotiationRequired, "Enough stock forced a renegotiation");
+        Expect.AreEqual(FullStack * 2, Recorded(agreement), "Records don't match the sale");
+        Expect.AreEqual(0, RecordedOn(agreement, dropped), "Dropped goods were sold twice");
+        Expect.AreEqual(FullStack, RecordedOn(agreement, unsold!), "The spare didn't stand in");
+
+        scene.ResumeColonistsHauling();
+        yield return scene.WaitForQuestToEnd();
+
+        Expect.AreEqual(QuestState.EndedSuccess, sale.Quest?.State, "Trade quest didn't succeed");
+        Expect.AreEqual(sale.TraderCountBefore + (FullStack * 2), scene.HeldByTrader(Steel));
+        Expect.AreEqual(0, scene.CountOnMap(Steel), "The stock covering the loss wasn't loaded");
+    }
+
+    // Dropped goods that came to cover a loss are on record, so losing them is noticed in turn.
+    [Test]
+    public static IEnumerator LosingDroppedGoodsThatCoveredALossIsALoss()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        Thing? unsold = null;
+        yield return SellTwoStacksAndAddStock(scene, FullStack, stack => unsold = stack);
+        var agreement = scene.TradeAgreement!;
+        var dropped = DropHauledGoods(scene, unsold!, DroppedCount);
+        agreement.thingsSoldToTrader[1].thing.Destroy();
+        Expect.IsFalse(agreement.RenegotiationRequired, "Enough stock forced a renegotiation");
+
+        dropped.Destroy();
+
+        Expect.IsTrue(agreement.RenegotiationRequired, "Losing the dropped goods went unnoticed");
+        Expect.AreEqual(DroppedCount, agreement.lostSoldItems[0].count);
+        Expect.AreEqual(
+            (FullStack * 2) - DroppedCount,
+            Required(agreement),
+            "Required cargo fell by the wrong amount"
+        );
     }
 }
