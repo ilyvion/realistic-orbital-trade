@@ -21,34 +21,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Fixed renegotiating away a sold item damaged past the condition tolerance leaving it on the shuttle's required cargo, so the shuttle kept waiting for it and an error was logged.
-- Fixed trade shuttles giving no warning when colonists couldn't reach the sold goods, for example behind a forbidden door.
-- Fixed a sale split across several shuttles counting the same stock for each of them, which delayed shortage warnings until stock ran out and could report the wrong amounts and reasons.
+- Fixed renegotiating away a sold item damaged past the condition tolerance, or a minified item such as packed furniture, leaving it on the shuttle's required cargo, so the shuttle kept waiting for it and an error was logged.
 - Fixed a trade shuttle only loading goods its negotiator could reach, so a walled-in negotiator, or one on another map, could stall loading even when other colonists could reach the goods.
 - Fixed an error when opening trade with another trader after saving while a trade's shuttles had left and its payment hadn't arrived yet, which broke that trader's deal.
-- Fixed renegotiating a sale of several similar animals showing only one of them as sold, which understated the deal's payment and could sell more animals than you asked for.
-- Fixed renegotiating a sale of several similar animals down to fewer leaving animals on the shuttle that were no longer being paid for. Animals not yet aboard now come off the sale first.
-- Fixed a trader leaving before all the sold animals had boarded counting the wrong number of them: it could keep animals that weren't aboard on the deal, or drop ones that were.
+- Fixed renegotiating or ending a sale of several similar animals before they had all boarded miscounting which animals were sold. A shared row could show only one as sold, understating the payment, sell more animals than you asked for, keep animals on the shuttle that were no longer paid for, or drop ones that had boarded. Animals not yet aboard now come off the sale first.
 - Fixed renegotiating a sale of several identical items with quality or condition, such as weapons, down to fewer leaving the extras on the shuttle for free, the sale's records out of step, and items that were no longer sold still reserved.
-- Fixed renegotiating away a sold minified item, such as packed furniture, leaving it on the shuttle's required cargo, so the shuttle kept waiting for it and an error was logged.
-- Fixed a failed or cancelled trade sometimes losing the sold goods without payment, when it ended just as a shuttle landed or took off, or while one of its shuttles was still on the way. The shuttle now always unloads and leaves empty.
-- Fixed losing the rest of a partly loaded stack of sold goods also counting the units already loaded or being carried to the shuttle as lost. That overstated the loss, could stop spare stock from replacing it, and left the loaded units unpaid for.
-- Fixed spare stock replacing lost sold goods being taken from goods already sold in the same trade, which left the shuttle short without asking you to renegotiate.
-- Fixed losing a stack formed from separately sold stacks of goods only counting part of it as lost, which left the shuttle waiting for goods that no longer existed.
-- Fixed no letter being sent when a negotiator who had left and come back became unavailable again, for example by dying.
+- Fixed several problems with selling minified items, such as packed furniture. Renegotiating showed a sold item on an extra row, and a trader leaving early took loaded items off the sale, leaving them unpaid for.
+- Fixed a sold minified item being sellable again to another trader once the shuttle had landed, and loading anything onto the shuttle removing its protection from other colony jobs.
 - Fixed renegotiating a downed animal or other pawn off a sale leaving it stuck on the shuttle, where it could leave with the trader without being paid for, and logging an error. It's now unloaded onto the map.
-- Fixed several problems with selling minified items, such as packed furniture. Renegotiating showed a sold item on an extra row, and a trader leaving early took loaded items off the sale, leaving them unpaid for. Once the shuttle had landed, a sold item could be sold again to another trader, and loading anything onto the shuttle removed its protection from other colony jobs.
-- Fixed renegotiating a sale split across several shuttles down to fewer goods leaving one shuttle waiting for more while another held goods it no longer needed. The trade could stall, or the shuttles could leave with more than the trader was paying for.
-- Fixed spare stock replacing lost sold goods being taken from goods already sold to another trader, which left one of the trades short without asking you to renegotiate.
+- Fixed a failed or cancelled trade sometimes losing the sold goods without payment, when it ended just as a shuttle landed or took off, or while one of its shuttles was still on the way. The shuttle now always unloads and leaves empty.
+- Fixed a sold stack's loss being miscounted when it was partly loaded or formed from separately sold stacks. Units already loaded or being carried to the shuttle counted as lost, which overstated the loss, stopped spare stock from replacing it and left the loaded units unpaid for. A stack formed from separately sold stacks only counted part of its loss, leaving the shuttle waiting for goods that no longer existed.
+- Fixed spare stock replacing lost sold goods being taken from goods already sold in the same trade or to another trader, which left a trade short without asking you to renegotiate.
 - Fixed sold goods losing their protection from other colony jobs when another sold stack was destroyed and they were needed to make up for it, so colonists could use them and leave the shuttle short.
-- Fixed a missing sold item reading 'condition changed' on a trade shuttle when the only similar item left was needed for another row of the same sale. It now reads 'not found'.
-- Fixed one damaged sold item making a trade shuttle report all the missing goods of that kind as 'condition changed'. Only as many as there are damaged items now read that way, and the rest read 'not found'.
-- Fixed renegotiating highlighting a healthy row of sold goods because a differently damaged item of the same kind, sold on another row, had changed condition.
-- Fixed a sale split across several shuttles reporting goods as out of reach, or not, based on whichever shuttle checked last, when colonists could get to one shuttle but not another. Each shuttle now reports only what the colonists who can get to it can reach.
-- Fixed a trade shuttle on a map that isn't a player home giving the wrong reason for sold goods lying outside the home area and outside any storage. They now read 'outside the home area', as they do on a home map.
-- Fixed renegotiating one row of goods split across several shuttles down to fewer going wrong when another row held the same item in a different quality or condition. A shuttle could keep goods it no longer needed while another waited for them, and the reduction could come off the other row's goods.
-- Fixed goods a colonist dropped on the way to a trade shuttle not counting towards a sale when another stack of sold goods was lost, which could ask you to renegotiate even though the colony still had enough.
-- Fixed goods a colonist dropped and then picked up again on the way to a trade shuttle being counted twice when another stack of sold goods was lost, which could hide a shortage instead of asking you to renegotiate.
+- Fixed goods a colonist dropped on the way to a trade shuttle being miscounted when another stack of sold goods was lost. A dropped stack could go uncounted, asking for a renegotiation the colony didn't need, or be counted twice, hiding a real shortage.
+- Fixed a sale split across several shuttles counting the same stock for each of them, which delayed shortage warnings until stock ran out and could report the wrong amounts and reasons.
+- Fixed renegotiating a sale split across several shuttles, or one row of it, down to fewer. A shuttle could wait for more while another held goods it no longer needed, the trade could stall, or the shuttles could leave with more than the trader was paying for. A row of the same item in a different quality or condition could also have its reduction taken off the wrong goods.
+- Fixed no letter being sent when a negotiator who had left and come back became unavailable again, for example by dying.
 
 ## [0.16.0] - 2026-10-31
 
@@ -203,7 +191,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- You can now right-click a trade shuttle with another colonist and choose 'Take over as trade negotiator' if the original negotiator has died or otherwise become unavailable while the trade is still ongoing. This lets autoloading and renegotiation resume normally instead of staying stuck. You'll receive a letter as soon as an active trade's negotiator becomes unavailable, so you don't have to discover it yourself.d
+- You can now right-click a trade shuttle with another colonist and choose 'Take over as trade negotiator' if the original negotiator has died or otherwise become unavailable while the trade is still ongoing. This lets autoloading and renegotiation resume normally instead of staying stuck. You'll receive a letter as soon as an active trade's negotiator becomes unavailable, so you don't have to discover it yourself.
 - A trade shuttle that needs renegotiating now shows a pulsing icon over it, so you can spot at a glance when a trading shuttle needs your attention.
 - Genepacks stored in a genebank now get hauled to the shuttle. This also applies to modded genebanks, as long as they use the vanilla genepack-container building logic. Fixes [#10](https://github.com/ilyvion/realistic-orbital-trade/issues/10).
 - Genepacks and xenogerms required by a trade shuttle now show up as their own separate entries in its Contents tab's 'To load' list and in its required-cargo summary, labeled by their specific gene set (e.g. 'Genepack (psy-deaf)') instead of being lumped together under a single generic 'Genepack' label.
