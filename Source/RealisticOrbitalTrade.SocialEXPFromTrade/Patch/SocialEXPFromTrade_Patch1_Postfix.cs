@@ -1,18 +1,23 @@
 using System.Diagnostics.CodeAnalysis;
-using SocialEXPFromTrade;
+// Social Experience from Trade names its TradeDeal.TryExecute patch class differently per version.
+#if v1_7_OR_GREATER
+using TheirPatch = SocialEXPFromTrade.Patch1;
+#else
+using TheirPatch = SocialEXPFromTrade.AddSocialExperiencePoints;
+#endif
 
 namespace RealisticOrbitalTrade.SocialEXPFromTrade.Patch;
 
 /// <summary>
-/// Social Experience from Trade's own postfix on <c>TradeDeal.TryExecute</c> (its private
-/// <c>Patch1.Postfix</c>) grants experience the instant the trade dialog's "Accept" succeeds -
+/// Social Experience from Trade's own postfix on <c>TradeDeal.TryExecute</c> (the private
+/// <c>Postfix</c> of its patch class) grants experience the instant the trade dialog's "Accept" succeeds -
 /// under ROT, that only starts a shuttle delivery that can still fail or be cancelled afterward,
 /// which would let a player farm experience by repeatedly accepting and cancelling a trade. This
 /// patches their postfix directly (rather than <c>TradeDeal.TryExecute</c> again) so it can reuse
 /// their own buy/sell value computation (<c>__state</c>) instead of duplicating it, and defer the
 /// actual grant via <see cref="SocialExpGrantTracker"/> until ROT knows the trade was delivered.
 /// </summary>
-[HarmonyPatch(typeof(Patch1), "Postfix")]
+[HarmonyPatch(typeof(TheirPatch), "Postfix")]
 internal static class SocialEXPFromTrade_Patch1_Postfix
 {
     // The target method's own parameters happen to be named __state and __result, which are also
@@ -92,13 +97,13 @@ internal static class SocialEXPFromTrade_Patch1_Postfix
     private static TheirPrefix? _theirPrefix;
 
     /// <summary>
-    /// Runs Social Experience from Trade's own <c>Patch1.Prefix</c> on <paramref name="tradeDeal"/>
+    /// Runs Social Experience from Trade's own <c>Prefix</c> on <paramref name="tradeDeal"/>
     /// and returns the <c>__state</c> it computes.
     /// </summary>
     private static object[] ComputeTradeValues(TradeDeal tradeDeal)
     {
         _theirPrefix ??= AccessTools.MethodDelegate<TheirPrefix>(
-            AccessTools.Method(typeof(Patch1), "Prefix")
+            AccessTools.Method(typeof(TheirPatch), "Prefix")
         );
 
         var tradeables = tradeDeal.AllTradeables;

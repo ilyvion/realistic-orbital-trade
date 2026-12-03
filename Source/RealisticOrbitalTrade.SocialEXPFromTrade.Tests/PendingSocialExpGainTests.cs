@@ -6,7 +6,7 @@ namespace RealisticOrbitalTrade.SocialEXPFromTrade.Tests;
 // on TradeDeal.TryExecute grants experience the instant a trade is accepted, which under ROT is
 // before delivery actually happens - see SocialEXPFromTrade_Patch1_Postfix for where this holds
 // the buy/sell values back instead of granting immediately. This is the pure accumulation/formula
-// logic that deferral relies on, mirroring Social Experience from Trade's own Patch1.Postfix math.
+// logic that deferral relies on, mirroring Social Experience from Trade's own postfix math.
 [TestFixture(TestType.MainMenu)]
 internal sealed class PendingSocialExpGainTests
 {

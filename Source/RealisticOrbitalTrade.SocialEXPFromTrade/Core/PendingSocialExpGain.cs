@@ -1,7 +1,7 @@
 namespace RealisticOrbitalTrade.SocialEXPFromTrade;
 
 /// <summary>
-/// The buy/sell values Social Experience from Trade's own <c>Patch1.Prefix</c> already computed
+/// The buy/sell values Social Experience from Trade's own prefix already computed
 /// for one <c>TradeDeal.TryExecute</c> call, held back until ROT knows whether the trade actually
 /// got delivered. Deferring more than once for the same <see cref="TradeAgreement"/> sums the
 /// values; a renegotiation replaces them instead (see <see cref="SocialExpGrantTracker.Renegotiate"/>).
@@ -12,7 +12,7 @@ internal readonly record struct PendingSocialExpGain(float BuyValue, float SellV
         new(BuyValue + buyValue, SellValue + sellValue, Inspired || inspired);
 
     /// <summary>
-    /// Mirrors Social Experience from Trade's own <c>Patch1.Postfix</c> experience formula.
+    /// Mirrors Social Experience from Trade's own base experience formula.
     /// </summary>
     internal float ComputeExperience(
         float buyingMultiplier,
