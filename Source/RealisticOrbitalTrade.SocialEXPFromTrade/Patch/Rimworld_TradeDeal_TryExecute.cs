@@ -4,7 +4,7 @@ namespace RealisticOrbitalTrade.SocialEXPFromTrade.Patch;
 internal static class Rimworld_TradeDeal_TryExecute
 {
     /// <summary>
-    /// Read by <see cref="SocialEXPFromTrade_Patch1_Postfix"/> once Social Experience from
+    /// Read by <see cref="SocialEXPFromTrade_TryExecute_Postfix"/> once Social Experience from
     /// Trade's own postfix on this same method runs. Captured here, in a prefix, so it's set
     /// before every postfix on this method runs, including ROT's own postfix which nulls
     /// <see cref="TradeShipData.tradeAgreementForQuest"/> - a prefix always runs before all

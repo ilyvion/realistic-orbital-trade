@@ -93,7 +93,7 @@ internal sealed class SocialExpGrantTrackerTests
             var agreement = NewAgreement();
             SocialExpGrantTracker.Defer(agreement, 10f, 20f, false);
 
-            SocialEXPFromTrade_Patch1_Postfix.HoldBack(agreement, true, [3f, 4f, true, false]);
+            SocialEXPFromTrade_TryExecute_Postfix.HoldBack(agreement, true, [3f, 4f, true, false]);
 
             Expect.IsTrue(SocialExpGrantTracker.TryGetPending(agreement, out var pending));
             Expect.AreEqual(3f, pending.BuyValue);
@@ -114,7 +114,7 @@ internal sealed class SocialExpGrantTrackerTests
         {
             var agreement = NewAgreement();
 
-            SocialEXPFromTrade_Patch1_Postfix.HoldBack(agreement, false, [3f, 4f, true, false]);
+            SocialEXPFromTrade_TryExecute_Postfix.HoldBack(agreement, false, [3f, 4f, true, false]);
 
             Expect.IsTrue(SocialExpGrantTracker.TryGetPending(agreement, out var pending));
             Expect.AreEqual(3f, pending.BuyValue);
@@ -138,7 +138,7 @@ internal sealed class SocialExpGrantTrackerTests
             Rimworld_TradeDeal_TryExecute.PendingTradeAgreement = agreement;
             var result = false;
 
-            Expect.IsFalse(SocialEXPFromTrade_Patch1_Postfix.Prefix(null, ref result));
+            Expect.IsFalse(SocialEXPFromTrade_TryExecute_Postfix.Prefix(null, ref result));
             Expect.IsTrue(SocialExpGrantTracker.TryGetPending(agreement, out var pending));
             Expect.AreEqual(1f, pending.BuyValue);
             Expect.AreEqual(2f, pending.SellValue);
@@ -232,10 +232,10 @@ internal sealed class SocialExpGrantTrackerTests
     {
         var agreement = NewAgreement();
 
-        Expect.IsTrue(SocialEXPFromTrade_Patch1_Postfix.ShouldDefer(agreement, true, false));
-        Expect.IsFalse(SocialEXPFromTrade_Patch1_Postfix.ShouldDefer(null, true, false));
-        Expect.IsFalse(SocialEXPFromTrade_Patch1_Postfix.ShouldDefer(agreement, false, false));
-        Expect.IsFalse(SocialEXPFromTrade_Patch1_Postfix.ShouldDefer(agreement, true, true));
+        Expect.IsTrue(SocialEXPFromTrade_TryExecute_Postfix.ShouldDefer(agreement, true, false));
+        Expect.IsFalse(SocialEXPFromTrade_TryExecute_Postfix.ShouldDefer(null, true, false));
+        Expect.IsFalse(SocialEXPFromTrade_TryExecute_Postfix.ShouldDefer(agreement, false, false));
+        Expect.IsFalse(SocialEXPFromTrade_TryExecute_Postfix.ShouldDefer(agreement, true, true));
     }
 
     [Test]
@@ -247,7 +247,7 @@ internal sealed class SocialExpGrantTrackerTests
             Rimworld_TradeDeal_TryExecute.PendingTradeAgreement = NewAgreement();
             var result = true;
 
-            Expect.IsFalse(SocialEXPFromTrade_Patch1_Postfix.Prefix(null, ref result));
+            Expect.IsFalse(SocialEXPFromTrade_TryExecute_Postfix.Prefix(null, ref result));
             Expect.AreEqual(0, SocialExpGrantTracker.PendingCount);
             Expect.IsNull(Rimworld_TradeDeal_TryExecute.PendingTradeAgreement);
         }

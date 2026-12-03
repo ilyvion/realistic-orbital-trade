@@ -5,7 +5,7 @@ namespace RealisticOrbitalTrade.SocialEXPFromTrade;
 /// <summary>
 /// Holds experience Social Experience from Trade would otherwise have granted immediately, one
 /// entry per <see cref="TradeAgreement"/> still awaiting delivery - see
-/// <see cref="Patch.SocialEXPFromTrade_Patch1_Postfix"/> for where entries are added and
+/// <see cref="Patch.SocialEXPFromTrade_TryExecute_Postfix"/> for where entries are added and
 /// <see cref="Resolve"/> for where they're resolved. A trade's delivery can easily still be in
 /// flight across a save/reload, so entries are persisted via
 /// <see cref="RealisticOrbitalTradeGameComponent.ExposeDataExtra"/> (see

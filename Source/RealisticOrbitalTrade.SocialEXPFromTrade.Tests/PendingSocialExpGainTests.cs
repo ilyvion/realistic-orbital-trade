@@ -4,7 +4,7 @@ namespace RealisticOrbitalTrade.SocialEXPFromTrade.Tests;
 
 // Regression/coverage guard for PendingSocialExpGain: Social Experience from Trade's own postfix
 // on TradeDeal.TryExecute grants experience the instant a trade is accepted, which under ROT is
-// before delivery actually happens - see SocialEXPFromTrade_Patch1_Postfix for where this holds
+// before delivery actually happens - see SocialEXPFromTrade_TryExecute_Postfix for where this holds
 // the buy/sell values back instead of granting immediately. This is the pure accumulation/formula
 // logic that deferral relies on, mirroring Social Experience from Trade's own postfix math.
 [TestFixture(TestType.MainMenu)]

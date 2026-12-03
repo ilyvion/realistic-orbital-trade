@@ -1,25 +1,40 @@
 using System.Diagnostics.CodeAnalysis;
-// Social Experience from Trade names its TradeDeal.TryExecute patch class differently per version.
-#if v1_7_OR_GREATER
-using TheirPatch = SocialEXPFromTrade.Patch1;
-#else
-using TheirPatch = SocialEXPFromTrade.AddSocialExperiencePoints;
-#endif
 
 namespace RealisticOrbitalTrade.SocialEXPFromTrade.Patch;
 
 /// <summary>
 /// Social Experience from Trade's own postfix on <c>TradeDeal.TryExecute</c> (the private
-/// <c>Postfix</c> of its patch class) grants experience the instant the trade dialog's "Accept" succeeds -
-/// under ROT, that only starts a shuttle delivery that can still fail or be cancelled afterward,
-/// which would let a player farm experience by repeatedly accepting and cancelling a trade. This
-/// patches their postfix directly (rather than <c>TradeDeal.TryExecute</c> again) so it can reuse
-/// their own buy/sell value computation (<c>__state</c>) instead of duplicating it, and defer the
-/// actual grant via <see cref="SocialExpGrantTracker"/> until ROT knows the trade was delivered.
+/// <c>Postfix</c> of its patch class) grants experience the instant the trade dialog's "Accept"
+/// succeeds - under ROT, that only starts a shuttle delivery that can still fail or be cancelled
+/// afterward, which would let a player farm experience by repeatedly accepting and cancelling a
+/// trade. This patches their postfix directly (rather than <c>TradeDeal.TryExecute</c> again) so it
+/// can reuse their own buy/sell value computation (<c>__state</c>) instead of duplicating it, and
+/// defer the actual grant via <see cref="SocialExpGrantTracker"/> until ROT knows the trade was
+/// delivered.
 /// </summary>
-[HarmonyPatch(typeof(TheirPatch), "Postfix")]
-internal static class SocialEXPFromTrade_Patch1_Postfix
+[HarmonyPatch]
+internal static class SocialEXPFromTrade_TryExecute_Postfix
 {
+    /// <summary>
+    /// The names Social Experience from Trade's <c>TradeDeal.TryExecute</c> patch class has in its
+    /// various builds. Looked up by name because no single compile-time reference matches them all.
+    /// </summary>
+    internal static readonly string[] TheirPatchClassNames =
+    [
+        "SocialEXPFromTrade.AddSocialExperiencePoints",
+        "SocialEXPFromTrade.Patch1",
+    ];
+
+    internal static Type FindTheirPatchClass(Func<string, Type?> findType) =>
+        TheirPatchClassNames.Select(findType).FirstOrDefault(type => type != null)
+        ?? throw new TypeLoadException(
+            "Social Experience from Trade has none of the expected patch classes: "
+                + string.Join(", ", TheirPatchClassNames)
+        );
+
+    internal static MethodBase TargetMethod() =>
+        AccessTools.Method(FindTheirPatchClass(AccessTools.TypeByName), "Postfix");
+
     // The target method's own parameters happen to be named __state and __result, which are also
     // Harmony's reserved special-parameter names; that reserved-name recognition is based purely
     // on the literal name of OUR patch parameter, so renaming to anything else just gets matched
@@ -103,7 +118,7 @@ internal static class SocialEXPFromTrade_Patch1_Postfix
     private static object[] ComputeTradeValues(TradeDeal tradeDeal)
     {
         _theirPrefix ??= AccessTools.MethodDelegate<TheirPrefix>(
-            AccessTools.Method(typeof(TheirPatch), "Prefix")
+            AccessTools.Method(FindTheirPatchClass(AccessTools.TypeByName), "Prefix")
         );
 
         var tradeables = tradeDeal.AllTradeables;
