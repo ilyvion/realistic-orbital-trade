@@ -44,16 +44,7 @@ internal sealed class TradeLifecycleLoggingTests
     {
         var log = LogOfTrade(logVerbose: true, devMode: false);
 
-        foreach (var trace in traceMessages)
-        {
-            Expect.IsTrue(
-                log.Any(message =>
-                    message.Contains("[VERBOSE]", StringComparison.Ordinal)
-                    && message.Contains(trace, StringComparison.Ordinal)
-                ),
-                $"Not logged: {trace}"
-            );
-        }
+        LogCapture.ExpectTracedAsVerbose(log, traceMessages);
     }
 
     [Test]
@@ -61,12 +52,6 @@ internal sealed class TradeLifecycleLoggingTests
     {
         var log = LogOfTrade(logVerbose: false, devMode: true);
 
-        foreach (var trace in traceMessages)
-        {
-            Expect.IsFalse(
-                log.Any(message => message.Contains(trace, StringComparison.Ordinal)),
-                $"Logged: {trace}"
-            );
-        }
+        LogCapture.ExpectNotTraced(log, traceMessages);
     }
 }

@@ -1,3 +1,5 @@
+using DevTools.Testing;
+
 namespace RealisticOrbitalTrade.Tests;
 
 internal static class LogCapture
@@ -29,5 +31,30 @@ internal static class LogCapture
             Application.logMessageReceived -= record;
         }
         return messages;
+    }
+
+    internal static void ExpectTracedAsVerbose(List<string> log, IEnumerable<string> traces)
+    {
+        foreach (var trace in traces)
+        {
+            Expect.IsTrue(
+                log.Any(message =>
+                    message.Contains("[VERBOSE]", StringComparison.Ordinal)
+                    && message.Contains(trace, StringComparison.Ordinal)
+                ),
+                $"Not logged: {trace}"
+            );
+        }
+    }
+
+    internal static void ExpectNotTraced(List<string> log, IEnumerable<string> traces)
+    {
+        foreach (var trace in traces)
+        {
+            Expect.IsFalse(
+                log.Any(message => message.Contains(trace, StringComparison.Ordinal)),
+                $"Logged: {trace}"
+            );
+        }
     }
 }

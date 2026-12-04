@@ -997,8 +997,9 @@ internal sealed class TradeScene : IDisposable
     }
 
     // Does what the player does after the departure explanation: reopens comms with the deal cut
-    // down to what is loaded, and accepts. The sale then expects only what was loaded.
-    internal void AcceptDepartureRenegotiation()
+    // down to what is loaded, and accepts. The sale then expects only what was loaded. What a test
+    // does with the open deal before accepting must leave the deal as it was.
+    internal void AcceptDepartureRenegotiation(Action<TradeDeal>? beforeAccepting = null)
     {
         var sale = CurrentSale!;
         var explanation = FindDepartureExplanation();
@@ -1017,6 +1018,7 @@ internal sealed class TradeScene : IDisposable
         }
 
         var deal = TradeSession.deal;
+        beforeAccepting?.Invoke(deal);
         deal.UpdateCurrencyCount();
         var silverOwed = deal.CurrencyTradeable.CountToTransfer;
         Expect.IsTrue(deal.TryExecute(out _), "The departure renegotiation was rejected");

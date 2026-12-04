@@ -93,12 +93,12 @@ internal static class Rimworld_TradeDeal_TryExecute
                     originalTradeables,
                     newTradeables
                 );
-                RealisticOrbitalTradeMod.Instance.LogDevMessage(
+                RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
                     "Departure renegotiation accept check: "
-                        + $"RenegotiationOriginalTradeables is {(Utils.RenegotiationOriginalTradeables == null ? "null (using tradeAgreementForQuest.AllTradeables fallback)" : "set")}; "
-                        + $"originalTradeables=[{string.Join(", ", originalTradeables.Select(t => $"{t.ThingDef?.defName}:IsCurrency={t.IsCurrency}:HasAnyThing={t.HasAnyThing}:CountToTransfer={t.CountToTransfer}"))}]; "
-                        + $"newTradeables=[{string.Join(", ", newTradeables.Select(t => $"{t.ThingDef?.defName}:IsCurrency={t.IsCurrency}:HasAnyThing={t.HasAnyThing}:CountToTransfer={t.CountToTransfer}"))}]; "
-                        + $"changes=[{string.Join(", ", allChanges.Select(c => $"{c.direction}:{c.tradeable.ThingDef?.defName}:{c.amount}"))}]"
+                    + $"RenegotiationOriginalTradeables is {(Utils.RenegotiationOriginalTradeables == null ? "null (using tradeAgreementForQuest.AllTradeables fallback)" : "set")}; "
+                    + $"originalTradeables=[{string.Join(", ", originalTradeables.Select(t => $"{t.ThingDef?.defName}:IsCurrency={t.IsCurrency}:HasAnyThing={t.HasAnyThing}:CountToTransfer={t.CountToTransfer}"))}]; "
+                    + $"newTradeables=[{string.Join(", ", newTradeables.Select(t => $"{t.ThingDef?.defName}:IsCurrency={t.IsCurrency}:HasAnyThing={t.HasAnyThing}:CountToTransfer={t.CountToTransfer}"))}]; "
+                    + $"changes=[{string.Join(", ", allChanges.Select(c => $"{c.direction}:{c.tradeable.ThingDef?.defName}:{c.amount}"))}]"
                 );
 
                 (_, loadedGoodsTradeable, blockingAmount) = allChanges.FirstOrDefault(change =>
@@ -175,17 +175,17 @@ internal static class Rimworld_TradeDeal_TryExecute
                 var originalCount = originalTradeables
                     .FirstOrDefault(t => t.ThingDef == loadedGoodsTradeable!.ThingDef)
                     ?.CountToTransfer;
-                RealisticOrbitalTradeMod.Instance.LogDevMessage(
+                RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
                     $"Blocking departure renegotiation accept: {loadedGoodsTradeable!.LabelCap} "
-                        + $"blocked by {blockingAmount} (original CountToTransfer="
-                        + $"{originalCount}, new CountToTransfer="
-                        + $"{loadedGoodsTradeable.CountToTransfer})"
+                    + $"blocked by {blockingAmount} (original CountToTransfer="
+                    + $"{originalCount}, new CountToTransfer="
+                    + $"{loadedGoodsTradeable.CountToTransfer})"
                 );
 
                 // Silver's own row never shows this ceiling on its own (see MaxPayableSilver) -
                 // flash it here the same way the affordability check does, so the player has some
                 // visual cue pointing at which row is actually blocking Accept.
-                if (loadedGoodsTradeable.IsCurrency)
+                if (loadedGoodsTradeable!.IsCurrency)
                 {
                     Dialog_Trade.lastCurrencyFlashTime = Time.time;
                 }
@@ -309,13 +309,13 @@ internal static class Rimworld_TradeDeal_TryExecute
         var tradeAgreementForQuest = TradeShipData.tradeAgreementForQuest;
         if (tradeAgreementForQuest == null)
         {
-            RealisticOrbitalTradeMod.Instance.LogDevMessage(
+            RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
                 "Trade agreement for quest is null in TradeDeal.TryExecute postfix."
             );
             return;
         }
 
-        RealisticOrbitalTradeMod.Instance.LogDevMessage(
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             $"TradeDeal.TryExecute postfix: __result={__result}, actuallyTraded={actuallyTraded}, tradeAgreementForQuest={tradeAgreementForQuest}"
         );
         if (!__result)
