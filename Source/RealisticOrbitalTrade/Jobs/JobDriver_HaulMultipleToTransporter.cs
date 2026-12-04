@@ -151,11 +151,11 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
     ) => Math.Min(jobCount + carriedOverShortfall, stackCount);
 
     // Verbose per-decision tracing of the pickup/hauling logic below, gated on the
-    // dev-messages toggle so it's opt-in and doesn't spam normal play. The message is only built
-    // when it prints.
+    // dev-messages toggle and Development mode so it's opt-in and doesn't spam normal play. The
+    // message is only built when it prints.
     internal void DebugLog(Func<string> produceMessage)
     {
-        if (Settings._printDevMessages)
+        if (Settings.ShouldPrintDevMessages)
         {
             Log.Message($"[ROT-Haul] {pawn.LabelShort}: {produceMessage()}");
         }

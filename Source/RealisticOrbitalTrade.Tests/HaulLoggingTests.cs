@@ -2,8 +2,9 @@ using DevTools.Testing;
 
 namespace RealisticOrbitalTrade.Tests;
 
-// The hauling trace is only built and logged with the mod's dev messages setting on. Work scans and
-// pickup planning run often enough that building messages nobody sees is wasteful.
+// The hauling trace is only built and logged with both Development mode and the mod's dev messages
+// setting on. Work scans and pickup planning run often enough that building messages nobody sees is
+// wasteful.
 [TestFixture(TestType.Playing)]
 internal sealed class HaulLoggingTests
 {
@@ -39,7 +40,7 @@ internal sealed class HaulLoggingTests
         log.AddRange(
             LogCapture.Run(
                 logVerbose: !printDevMessages,
-                devMode: !printDevMessages,
+                devMode: true,
                 () =>
                 {
                     Expect.IsFalse(workGiver.ShouldSkip(pawn));
@@ -93,7 +94,7 @@ internal sealed class HaulLoggingTests
     {
         var log = LogCapture.Run(
             logVerbose: false,
-            devMode: false,
+            devMode: true,
             () =>
                 Expect.IsFalse(
                     new WorkGiver_HaulMultipleToTransporter().HasJobOnThing(pawn, thing),
@@ -153,8 +154,10 @@ internal sealed class HaulLoggingTests
         ExpectNoJob(pawn, shuttle, "can't reach the shuttle");
     }
 
+    // The setting's checkbox is hidden outside Development mode, so a setting left on must not keep
+    // filling the log there.
     [Test]
-    public static void MessagesAreOnlyBuiltWithTheSettingOn()
+    public static void MessagesAreOnlyBuiltWithTheSettingAndDevelopmentModeOn()
     {
         using var scene = new TradeScene(Find.CurrentMap);
         var driver = new JobDriver_HaulMultipleToTransporter { pawn = scene.Negotiator };
@@ -164,18 +167,32 @@ internal sealed class HaulLoggingTests
             built++;
             return "Built";
         }
-        void LogFromBoth()
+        void ExpectBuilt(int expected, bool printDevMessages, bool devMode)
         {
-            driver.DebugLog(Build);
-            WorkGiver_HaulMultipleToTransporter.DebugLog(Build, scene.Negotiator);
+            built = 0;
+            Settings._printDevMessages = printDevMessages;
+            var log = LogCapture.Run(
+                logVerbose: false,
+                devMode,
+                () =>
+                {
+                    driver.DebugLog(Build);
+                    WorkGiver_HaulMultipleToTransporter.DebugLog(Build, scene.Negotiator);
+                }
+            );
+
+            var state = $"with the setting {printDevMessages} and Development mode {devMode}";
+            Expect.AreEqual(expected, built, $"Wrong number of messages built {state}");
+            Expect.AreEqual(
+                expected,
+                log.Count(message => message.StartsWith(TracePrefix, StringComparison.Ordinal)),
+                $"Wrong number of messages logged {state}"
+            );
         }
 
-        Settings._printDevMessages = false;
-        LogFromBoth();
-        Expect.AreEqual(0, built, "Messages were built with the setting off");
-
-        Settings._printDevMessages = true;
-        LogFromBoth();
-        Expect.AreEqual(2, built, "Messages weren't built with the setting on");
+        ExpectBuilt(0, printDevMessages: false, devMode: false);
+        ExpectBuilt(0, printDevMessages: false, devMode: true);
+        ExpectBuilt(0, printDevMessages: true, devMode: false);
+        ExpectBuilt(2, printDevMessages: true, devMode: true);
     }
 }

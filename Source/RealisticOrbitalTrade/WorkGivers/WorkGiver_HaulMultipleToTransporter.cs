@@ -127,11 +127,11 @@ internal class WorkGiver_HaulMultipleToTransporter : WorkGiver_Scanner
     }
 
     // Verbose per-decision tracing of the pickup/hauling logic below, gated on the
-    // dev-messages toggle so it's opt-in and doesn't spam normal play. The message is only built
-    // when it prints.
+    // dev-messages toggle and Development mode so it's opt-in and doesn't spam normal play. The
+    // message is only built when it prints.
     internal static void DebugLog(Func<string> produceMessage, Pawn? pawn = null)
     {
-        if (Settings._printDevMessages)
+        if (Settings.ShouldPrintDevMessages)
         {
             if (pawn != null)
             {

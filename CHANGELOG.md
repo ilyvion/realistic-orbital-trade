@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed renegotiating a sale split across several shuttles, or one row of it, down to fewer. A shuttle could wait for more while another held goods it no longer needed, the trade could stall, or the shuttles could leave with more than the trader was paying for. A row of the same item in a different quality or condition could also have its reduction taken off the wrong goods.
 - Fixed no letter being sent when a negotiator who had left and come back became unavailable again, for example by dying.
 - Fixed the Social Experience from Trade integration not loading on RimWorld 1.4 to 1.6 with that mod's latest update, which granted the experience as soon as a deal was accepted and caused an error when renegotiating a trade.
+- Fixed the 'Print dev log messages' setting continuing to fill the log after Development mode was turned off, which also hides the setting.
 
 ## [0.16.0] - 2026-10-31
 

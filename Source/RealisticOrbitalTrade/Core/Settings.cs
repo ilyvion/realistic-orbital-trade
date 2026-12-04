@@ -19,6 +19,12 @@ internal class Settings : ModSettings
     internal static float _buyMoreTimeCostGrowthFactor = 1.5f;
     internal static int _hitPointsTolerancePercent = 2;
 
+    /// <summary>
+    /// Whether to print the dev log messages. The setting is saved, but its checkbox is only shown
+    /// in Development mode, so it only applies there.
+    /// </summary>
+    internal static bool ShouldPrintDevMessages => _printDevMessages && Prefs.DevMode;
+
     private static Vector2 _scrollPosition = Vector2.zero;
     private static float _scrollViewHeight;
 
