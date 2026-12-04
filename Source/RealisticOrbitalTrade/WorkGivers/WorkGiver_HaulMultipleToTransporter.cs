@@ -29,19 +29,29 @@ internal class WorkGiver_HaulMultipleToTransporter : WorkGiver_Scanner
     public override bool HasJobOnThing(Pawn pawn, Thing t, bool forced = false)
     {
         var transporter = t.TryGetComp<CompTransporter>();
-        if (
-            transporter == null
-            || t.TryGetComp<CompTradeShuttle>() == null
-            || !transporter.AnythingLeftToLoad
-            || !pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation)
-            || !pawn.CanReach(transporter.parent, PathEndMode.Touch, pawn.NormalMaxDanger())
-        )
+        if (transporter == null)
         {
-            DebugLog(
-                () =>
-                    $"Transporter is null: {transporter == null}, comp is null: {t.TryGetComp<CompTradeShuttle>() == null}, nothing left to load: {transporter?.AnythingLeftToLoad != true}",
-                pawn
-            );
+            DebugLog(() => "No job: not a transporter", pawn);
+            return false;
+        }
+        if (t.TryGetComp<CompTradeShuttle>() == null)
+        {
+            DebugLog(() => "No job: not a trade shuttle", pawn);
+            return false;
+        }
+        if (!transporter.AnythingLeftToLoad)
+        {
+            DebugLog(() => "No job: nothing left to load", pawn);
+            return false;
+        }
+        if (!pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation))
+        {
+            DebugLog(() => "No job: incapable of manipulation", pawn);
+            return false;
+        }
+        if (!pawn.CanReach(transporter.parent, PathEndMode.Touch, pawn.NormalMaxDanger()))
+        {
+            DebugLog(() => "No job: can't reach the shuttle", pawn);
             return false;
         }
 

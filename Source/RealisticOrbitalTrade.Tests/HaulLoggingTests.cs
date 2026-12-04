@@ -13,7 +13,7 @@ internal sealed class HaulLoggingTests
     private static readonly string[] haulTraces =
     [
         "Should skip: False",
-        "Transporter is null: True",
+        "No job: not a transporter",
         "Notify_Starting: FindThingToLoad",
         "Notify_Starting: committed counts from other pawns",
         "QueueItems: FreeSpace=",
@@ -85,6 +85,72 @@ internal sealed class HaulLoggingTests
         yield return StartHauling(printDevMessages: false, log);
 
         LogCapture.ExpectNotTraced(log, [TracePrefix]);
+    }
+
+    // Has the colonist look for work on the thing and expects the trace to give only this reason for
+    // finding none.
+    private static void ExpectNoJob(Pawn pawn, Thing thing, string reason)
+    {
+        var log = LogCapture.Run(
+            logVerbose: false,
+            devMode: false,
+            () =>
+                Expect.IsFalse(
+                    new WorkGiver_HaulMultipleToTransporter().HasJobOnThing(pawn, thing),
+                    $"Found a job despite: {reason}"
+                )
+        );
+        var traces = log.Where(message => message.StartsWith(TracePrefix, StringComparison.Ordinal))
+            .ToList();
+
+        Expect.AreEqual(1, traces.Count, $"Wrong number of traces for: {reason}");
+        Expect.IsTrue(
+            traces.All(trace => trace.EndsWith($": No job: {reason}", StringComparison.Ordinal)),
+            $"Expected '{reason}', logged: {string.Join(" | ", traces)}"
+        );
+    }
+
+    [Test]
+    public static IEnumerator EachReasonForFindingNoJobIsTraced()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        var incapable = scene.SpawnPawn();
+        scene.PlaceOnMap(steel, SteelToSell);
+        scene.StopColonistsHauling();
+        yield return scene.SellAndWaitForLanding(steel, SteelToSell);
+        var transporter = scene.CurrentSale!.Shuttles[0].TransporterComp;
+        yield return scene.TickUntil(() => transporter.AnythingLeftToLoad);
+
+        var pawn = scene.Negotiator;
+        var shuttle = transporter.parent;
+        Expect.IsTrue(
+            new WorkGiver_HaulMultipleToTransporter().HasJobOnThing(pawn, shuttle),
+            "The colonist has no job to begin with"
+        );
+        Expect.IsTrue(
+            new WorkGiver_HaulMultipleToTransporter().HasJobOnThing(incapable, shuttle),
+            "The other colonist has no job to begin with"
+        );
+        Settings._printDevMessages = true;
+
+        ExpectNoJob(pawn, pawn, "not a transporter");
+        ExpectNoJob(
+            pawn,
+            ThingMaker.MakeThing(RimWorld.ThingDefOf.TransportPod),
+            "not a trade shuttle"
+        );
+
+        var leftToLoad = transporter.leftToLoad;
+        transporter.leftToLoad = [];
+        ExpectNoJob(pawn, shuttle, "nothing left to load");
+        transporter.leftToLoad = leftToLoad;
+
+        _ = incapable.health.AddHediff(HediffDefOf.Anesthetic);
+        ExpectNoJob(incapable, shuttle, "incapable of manipulation");
+
+        scene.WallOff(shuttle);
+        ExpectNoJob(pawn, shuttle, "can't reach the shuttle");
     }
 
     [Test]
