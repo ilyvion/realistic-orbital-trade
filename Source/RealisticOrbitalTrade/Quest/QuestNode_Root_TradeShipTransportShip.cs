@@ -125,7 +125,7 @@ internal class QuestNode_Root_TradeShipTransportShip : QuestNode
             slate.Set("toPlayerShuttleCount", 0);
 
             signalToPlayerItemsDelivered = QuestGenUtility.HardcodedSignalWithQuestID(
-                $"SentSatisfied"
+                "SentSatisfied"
             );
             PreTrade(tradeAgreement);
             quest

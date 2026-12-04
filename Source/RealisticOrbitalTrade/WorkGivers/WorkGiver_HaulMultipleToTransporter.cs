@@ -74,7 +74,7 @@ internal class WorkGiver_HaulMultipleToTransporter : WorkGiver_Scanner
         var thingCount = LoadTransportersJobUtility.FindThingToLoad(pawn, transporter);
         if (thingCount.Thing == null)
         {
-            DebugLog(() => $"Thing is null", pawn);
+            DebugLog(() => "Thing is null", pawn);
             return false;
         }
         var primaryTransferable = transporter.leftToLoad?.Find(tr =>
@@ -82,7 +82,7 @@ internal class WorkGiver_HaulMultipleToTransporter : WorkGiver_Scanner
         );
         if (primaryTransferable == null)
         {
-            DebugLog(() => $"primaryTransferable is null", pawn);
+            DebugLog(() => "primaryTransferable is null", pawn);
             return true;
         }
         var committed = JobDriver_HaulMultipleToTransporter.ComputeCommittedCounts(

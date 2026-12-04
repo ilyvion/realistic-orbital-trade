@@ -276,7 +276,7 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
 
         var thingCount = LoadTransportersJobUtility.FindThingToLoad(pawn, transporter);
         DebugLog(() =>
-            $"Notify_Starting: FindThingToLoad -> "
+            "Notify_Starting: FindThingToLoad -> "
             + $"{thingCount.Thing?.LabelCap ?? "null"} x{thingCount.Count} "
             + $"(FreeSpace={MassUtility.FreeSpace(pawn):F2}kg)"
         );
@@ -367,7 +367,7 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
         QueueItems(transporter, thingCount.Thing, primaryTransferable, primaryCount, committed);
 
         DebugLog(() =>
-            $"Notify_Starting: final plan -> "
+            "Notify_Starting: final plan -> "
             + string.Join(
                 ", ",
                 job.GetTargetQueue(TargetIndex.A)
@@ -574,7 +574,8 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
 
         DebugLog(() =>
             $"QueueItems: {candidates.Count} additional candidate stack(s) found across "
-            + $"{transporter.leftToLoad.Count} transferable(s) still needed; remainingNeeded -> "
+            + $"{transporter.leftToLoad.Count} transferable(s) still needed; "
+            + "remainingNeeded -> "
             + string.Join(", ", remainingNeeded.Select(kv => $"{kv.Key.ThingDef.label}={kv.Value}"))
         );
 
@@ -1014,7 +1015,7 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
                 var countToCarry = ComputeHandCarryCount(job.count, shortfall, thing.stackCount);
                 DebugLog(() =>
                     $"carryGatheredThing: {thing.LabelCap} job.count={job.count} "
-                    + (shortfall > 0 ? $"shortfallCarriedOver={shortfall} " : "")
+                    + $"{(shortfall > 0 ? $"shortfallCarriedOver={shortfall} " : "")}"
                     + $"stackCount={thing.stackCount} -> countToCarry={countToCarry}"
                 );
                 if (countToCarry <= 0)
