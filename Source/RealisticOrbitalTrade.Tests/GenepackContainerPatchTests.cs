@@ -22,6 +22,14 @@ internal sealed class GenepackContainerPatchTests
         );
     }
 
+    // Playing fixtures share one map, so a leftover genepack would reach later tests.
+    [TearDown]
+    public static void ExpectNoGenepacksLeftOnTheMap() =>
+        Expect.IsEmpty(
+            Find.CurrentMap.listerThings.ThingsOfDef(RimWorld.ThingDefOf.Genepack),
+            "genepacks left on the map"
+        );
+
     [Test]
     public static void SpawningRegistersTheHaulSourceOnceAndDespawningUnregistersIt()
     {
@@ -153,9 +161,9 @@ internal sealed class GenepackContainerPatchTests
     {
         var map = Find.CurrentMap;
         var genebank = SpawnGenebank(map);
+        var genepack = ThingMaker.MakeThing(RimWorld.ThingDefOf.Genepack);
         try
         {
-            var genepack = ThingMaker.MakeThing(RimWorld.ThingDefOf.Genepack);
             Expect.IsTrue(
                 genebank.TryGetComp<CompGenepackContainer>().innerContainer.TryAdd(genepack)
             );
@@ -168,6 +176,8 @@ internal sealed class GenepackContainerPatchTests
         }
         finally
         {
+            // Destroying a genebank drops its genepacks on the map.
+            genepack.Destroy();
             genebank.Destroy();
         }
     }
