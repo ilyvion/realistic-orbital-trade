@@ -53,6 +53,57 @@ internal sealed class GenepackContainerPatchTests
         }
     }
 
+    // A gravship launch despawns buildings with WillReplace, which leaves the genepacks inside.
+    [Test]
+    public static void AFilledContainerKeepsItsHaulSourceWhileDespawnedForReplacement()
+    {
+        var map = Find.CurrentMap;
+        var genebank = SpawnGenebank(map);
+        var genepack = ThingMaker.MakeThing(RimWorld.ThingDefOf.Genepack);
+        try
+        {
+            var comp = genebank.TryGetComp<CompGenepackContainer>();
+            Expect.IsTrue(comp.innerContainer.TryAdd(genepack));
+            Expect.IsTrue(
+                GenepackContainerHaulSourceRegistry.TryGetHaulSource(comp, out var source)
+            );
+
+            var cell = genebank.Position;
+            genebank.DeSpawn(DestroyMode.WillReplace);
+
+            Expect.IsTrue(comp.innerContainer.Contains(genepack));
+            Expect.AreEqual(0, HaulSourcesRef(map.listerThings).Count(s => s == source));
+            Expect.AreEqual(
+                0,
+                map.haulDestinationManager.AllHaulSourcesListForReading.Count(s => s == source)
+            );
+            Expect.IsTrue(GenepackContainerHaulSourceRegistry.IsRegistered(comp));
+            Expect.IsTrue(
+                GenepackContainerHaulSourceRegistry.TryGetHaulSource(comp, out var whileDespawned)
+            );
+            Expect.IsTrue(ReferenceEquals(source, whileDespawned));
+
+            _ = GenSpawn.Spawn(genebank, cell, map);
+
+            Expect.IsTrue(comp.innerContainer.Contains(genepack));
+            Expect.IsTrue(
+                GenepackContainerHaulSourceRegistry.TryGetHaulSource(comp, out var afterRespawn)
+            );
+            Expect.IsTrue(ReferenceEquals(source, afterRespawn));
+            Expect.AreEqual(1, HaulSourcesRef(map.listerThings).Count(s => s == source));
+            Expect.AreEqual(
+                1,
+                map.haulDestinationManager.AllHaulSourcesListForReading.Count(s => s == source)
+            );
+        }
+        finally
+        {
+            // Destroying a genebank drops its genepacks on the map.
+            genepack.Destroy();
+            genebank.Destroy();
+        }
+    }
+
     [Test]
     public static void EachContainerHasItsOwnHaulSource()
     {

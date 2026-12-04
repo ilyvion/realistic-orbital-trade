@@ -467,6 +467,8 @@ internal static class GenepackContainerHaulSourceRegistry
         ListerThingsHaulSourcesRef(map.listerThings).Add(haulSource);
     }
 
+    // Only takes the haul source off the map. The comp keeps it on purpose, so IsRegistered and
+    // TryGetHaulSource ignore whether the container is spawned, like vanilla's IHaulSource checks.
     internal static void Unregister(CompGenepackContainer comp, Map map)
     {
         if (comp.HaulSource is not { } haulSource)
