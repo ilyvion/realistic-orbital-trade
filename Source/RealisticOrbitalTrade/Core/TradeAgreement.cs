@@ -2275,7 +2275,10 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                         {
                             var (countToTransfer, remainingToTransfer, done) =
                                 ComputeStackTransferAmount(leftToTransfer, thing.stackCount);
-                            _ = tradeShipThings.TryAddOrTransfer(thing, countToTransfer);
+                            if (tradeShipThings.TryAddOrTransfer(thing, countToTransfer) > 0)
+                            {
+                                Utils.RemoveFromWorldPawns(thing);
+                            }
                             leftToTransfer = remainingToTransfer;
                             if (done)
                             {

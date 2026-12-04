@@ -180,6 +180,39 @@ internal sealed class ApplyRenegotiationTests
         pawn.Destroy();
     }
 
+    // The trader's stock and World Pawns are both saved deep, so a pawn in both is saved twice.
+    [Test]
+    public static IEnumerator ReturningABoughtPawnLeavesItOwnedByTheTraderOnly()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.PlaceOnMap(steel, 100);
+        scene.StopColonistsHauling();
+
+        yield return scene.SellAndWaitForLanding(steel, 100);
+        var agreement = scene.TradeAgreement!;
+        var pawn = PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist);
+        _ = agreement.tradeShip.things.TryAdd(pawn);
+        _ = agreement.ApplyRenegotiation([], [PawnTradeable(pawn, Transactor.Trader, 1)]);
+        Expect.IsTrue(agreement.tradeDeliveryMethod!.Things.Contains(pawn), "Wasn't bought");
+        Expect.IsTrue(Find.WorldPawns.Contains(pawn), "The bought pawn isn't a world pawn");
+
+        _ = agreement.ApplyRenegotiation(
+            [PawnTradeable(pawn, Transactor.Trader, 1)],
+            [PawnTradeable(pawn, Transactor.Trader, 0)]
+        );
+
+        var heldByTrader = agreement.tradeShip.things.Contains(pawn);
+        var stillToBeDelivered = agreement.tradeDeliveryMethod.Things.Contains(pawn);
+        var worldPawn = Find.WorldPawns.Contains(pawn);
+        _ = pawn.holdingOwner?.Remove(pawn);
+        pawn.Destroy();
+
+        Expect.IsTrue(heldByTrader, "The trader didn't get the pawn back");
+        Expect.IsFalse(stillToBeDelivered, "The pawn is still to be delivered");
+        Expect.IsFalse(worldPawn, "Pawn is owned by both trader and world");
+    }
+
     [Test]
     public static void SellingMoreThanIsUnsoldTakesWhatIsThereAndReportsTheRest()
     {

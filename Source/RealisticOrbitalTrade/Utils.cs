@@ -1,4 +1,5 @@
 using RealisticOrbitalTrade.Comps;
+using RimWorld.Planet;
 using Verse.AI;
 
 namespace RealisticOrbitalTrade;
@@ -408,6 +409,19 @@ internal static class Utils
             Patch.Rimworld_Dialog_Trade_DoWindowContents.ShuttleMassCapacity
         );
         tradeAgreement.AssignRequiredCargo(plan);
+    }
+
+    /// <summary>
+    /// Takes <paramref name="thing"/> out of World Pawns if it's a pawn registered there. Call it
+    /// on everything moved into a trade ship's stock: both are saved deep, so a pawn in both is
+    /// saved twice and its load ID clashes on load.
+    /// </summary>
+    internal static void RemoveFromWorldPawns(Thing thing)
+    {
+        if (thing is Pawn pawn && pawn.IsWorldPawn())
+        {
+            Find.WorldPawns.RemovePawn(pawn);
+        }
     }
 
     public static IEnumerable<Pawn> PawnsWithHaulToTransporterJob(

@@ -1,4 +1,3 @@
-using RimWorld.Planet;
 using RimWorld.QuestGen;
 
 namespace RealisticOrbitalTrade.Quests;
@@ -30,8 +29,7 @@ internal class QuestPart_TransferItemsToTrader : QuestPart
                     tradeAgreement.tradeShip
                 );
 
-                var pawn = thing as Pawn;
-                if (pawn != null && pawn.RaceProps.Humanlike)
+                if (thing is Pawn pawn && pawn.RaceProps.Humanlike)
                 {
                     soldPrisoners.Add(pawn);
                 }
@@ -42,15 +40,13 @@ internal class QuestPart_TransferItemsToTrader : QuestPart
                     );
                     thing.Destroy();
                 }
-                else if (pawn != null && pawn.IsWorldPawn())
+                else
                 {
                     // ShipJob_FlyAway.TryStart fires this quest signal synchronously via
                     // SendLaunchedSignals, then immediately sweeps any thing still left in the
                     // shuttle's transporter into a leaving skyfaller that passes stray pawns to
-                    // World Pawns. If this pawn was concurrently swept there before this transfer
-                    // ran, it's now deep-owned by tradeShip.things as well, so it must be dropped
-                    // from World Pawns to avoid a duplicate loadID registration on save/load.
-                    Find.WorldPawns.RemovePawn(pawn);
+                    // World Pawns. This pawn may have been swept there before this transfer ran.
+                    Utils.RemoveFromWorldPawns(thing);
                 }
             }
         }
