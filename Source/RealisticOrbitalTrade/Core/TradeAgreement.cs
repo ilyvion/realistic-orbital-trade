@@ -891,8 +891,8 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     }
 
     /// <summary>
-    /// Whether a required-cargo entry is the one <paramref name="thing"/> was sold under, by the
-    /// same rules as <see cref="ThingDefCountWithRequirements.TryReduceRequiredCount"/>.
+    /// Whether <paramref name="thing"/> can have been sold under a required-cargo entry: one it
+    /// still matches, or any for its kind of item if its condition no longer matches one.
     /// </summary>
     private Func<ThingDefCountWithRequirements, bool> IsRequirementFor(Thing thing)
     {
@@ -1113,32 +1113,151 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     /// Takes <paramref name="count"/> units off the shuttles' required cargo, each shuttle giving
     /// up no more than it has still to load, so required cargo never drops below what's aboard.
     /// </summary>
-    private static void ReduceRequiredCargoStillToLoad(
+    private void ReduceRequiredCargoStillToLoad(
         Thing thing,
         List<(TransportShip ship, int count)> stillToLoad,
         int count
     )
     {
+        if (thing.HasRequirements())
+        {
+            ReduceSpecificCargoStillToLoad(thing, stillToLoad, count);
+            return;
+        }
+
         foreach (var (ship, shipCount) in stillToLoad)
         {
             var leftToTakeOff = Math.Min(count, shipCount);
             count -= leftToTakeOff;
             while (
                 leftToTakeOff > 0
-                && (
-                    thing.HasRequirements()
-                        ? ThingDefCountWithRequirements.TryReduceRequiredCount(
-                            ship.shipThing.TryGetComp<CompTradeShuttle>().requiredSpecificItems,
-                            thing,
-                            ref leftToTakeOff
-                        )
-                        : Utils.TryReduceRequiredItemsCount(
-                            ship.ShuttleComp.requiredItems,
-                            thing.def,
-                            ref leftToTakeOff
-                        )
+                && Utils.TryReduceRequiredItemsCount(
+                    ship.ShuttleComp.requiredItems,
+                    thing.def,
+                    ref leftToTakeOff
                 )
             ) { }
+        }
+    }
+
+    /// <summary>
+    /// A required-cargo entry of the shuttle at <paramref name="shipIndex"/>, with how much of it
+    /// isn't aboard.
+    /// </summary>
+    private sealed class SpecificCargoToLoad(
+        int shipIndex,
+        ThingDefCountWithRequirements entry,
+        int beyondAboard
+    )
+    {
+        internal int ShipIndex { get; } = shipIndex;
+        internal ThingDefCountWithRequirements Entry { get; } = entry;
+        internal int BeyondAboard { get; set; } = beyondAboard;
+
+        /// <summary>How much of it neither goods on their way nor sold stock can fill.</summary>
+        internal int Uncovered { get; set; } = beyondAboard;
+    }
+
+    /// <summary>
+    /// <see cref="ReduceRequiredCargoStillToLoad"/> for goods with requirements. A thing's current
+    /// condition can't tell which entry it was sold under once it's damaged or destroyed, so
+    /// entries that the rest of the sale can't fill are reduced first, on whichever shuttle has
+    /// them.
+    /// </summary>
+    private void ReduceSpecificCargoStillToLoad(
+        Thing thing,
+        List<(TransportShip ship, int count)> stillToLoad,
+        int count
+    )
+    {
+        var isRequirement = IsRequirementFor(thing);
+        var sameGoods = SameGoodsAs(thing);
+        var leftOnShip = stillToLoad.Select(s => s.count).ToArray();
+        var requiredByShip = stillToLoad
+            .Select(s => s.ship.shipThing.TryGetComp<CompTradeShuttle>().requiredSpecificItems)
+            .ToList();
+
+        List<SpecificCargoToLoad> cargo = [];
+        for (var i = 0; i < stillToLoad.Count; i++)
+        {
+            var required = requiredByShip[i];
+            var remaining = CompTradeShuttle.ComputeRemaining(
+                required,
+                stillToLoad[i].ship.TransporterComp.innerContainer
+            );
+            cargo.AddRange(
+                required.Select((entry, j) => new SpecificCargoToLoad(i, entry, remaining[j].count))
+            );
+        }
+
+        for (var i = 0; i < stillToLoad.Count; i++)
+        {
+            var ship = stillToLoad[i].ship;
+            if (ship.shipThing.Map is not { } map)
+            {
+                continue;
+            }
+            var ownCargo = cargo.Where(c => c.ShipIndex == i).ToList();
+            foreach (
+                var carried in Utils
+                    .ThingsCarriedTowardTransporter(ship.TransporterComp, map)
+                    .Where(carried => carried != thing)
+            )
+            {
+                CoverCargo(ownCargo, carried, carried.stackCount);
+            }
+        }
+
+        // Stock covers the last shuttles first, which leaves the first ones to be reduced.
+        var lastShipFirst = cargo.OrderByDescending(c => c.ShipIndex).ToList();
+        foreach (
+            var (stack, stackCount) in SoldStacksLeftInColony(sameGoods)
+                .Concat(DroppedCargoLeftInColony(sameGoods))
+        )
+        {
+            CoverCargo(lastShipFirst, stack, stackCount);
+        }
+
+        var reducible = cargo.Where(c => isRequirement(c.Entry)).ToList();
+        takeOff(c => c.Uncovered);
+        takeOff(c => c.BeyondAboard);
+
+        void takeOff(Func<SpecificCargoToLoad, int> available)
+        {
+            foreach (var item in reducible)
+            {
+                var take = Math.Min(Math.Min(count, leftOnShip[item.ShipIndex]), available(item));
+                if (take <= 0)
+                {
+                    continue;
+                }
+                count -= take;
+                leftOnShip[item.ShipIndex] -= take;
+                item.BeyondAboard -= take;
+                _ = ThingDefCountWithRequirements.TryReduceRequiredCount(
+                    requiredByShip[item.ShipIndex],
+                    entry => entry == item.Entry,
+                    ref take
+                );
+            }
+        }
+    }
+
+    /// <summary>
+    /// Counts <paramref name="count"/> units of <paramref name="stock"/> towards the entries it
+    /// fills, the closest in condition first.
+    /// </summary>
+    private static void CoverCargo(List<SpecificCargoToLoad> cargo, Thing stock, int count)
+    {
+        foreach (
+            var item in cargo
+                .Where(c => c.Uncovered > 0 && c.Entry.Matches(stock))
+                .OrderBy(c => c.Entry.HitPointsDrift(stock))
+        )
+        {
+            var take = Math.Min(count, item.Uncovered);
+            item.Uncovered -= take;
+            count -= take;
         }
     }
 
@@ -1310,7 +1429,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             {
                 break;
             }
-            reduced |= ThingDefCountWithRequirements.TryReduceRequiredCountWhere(
+            reduced |= ThingDefCountWithRequirements.TryReduceRequiredCount(
                 ship.shipThing.TryGetComp<CompTradeShuttle>().requiredSpecificItems,
                 isRequirement,
                 ref leftToTakeOff

@@ -23,7 +23,7 @@ internal sealed class TryReduceRequiredCountTests
 
         var found = ThingDefCountWithRequirements.TryReduceRequiredCount(
             requiredSpecificItems,
-            thing,
+            item => item.Matches(thing),
             ref leftToTakeOff
         );
 
@@ -46,7 +46,7 @@ internal sealed class TryReduceRequiredCountTests
 
         var found = ThingDefCountWithRequirements.TryReduceRequiredCount(
             requiredSpecificItems,
-            thing,
+            item => item.Matches(thing),
             ref leftToTakeOff
         );
 
@@ -68,7 +68,7 @@ internal sealed class TryReduceRequiredCountTests
 
         var found = ThingDefCountWithRequirements.TryReduceRequiredCount(
             requiredSpecificItems,
-            thing,
+            item => item.Matches(thing),
             ref leftToTakeOff
         );
 
@@ -91,7 +91,7 @@ internal sealed class TryReduceRequiredCountTests
 
         var found = ThingDefCountWithRequirements.TryReduceRequiredCount(
             requiredSpecificItems,
-            thing,
+            item => item.Matches(thing),
             ref leftToTakeOff
         );
 
@@ -129,7 +129,7 @@ internal sealed class TryReduceRequiredCountTests
 
         _ = ThingDefCountWithRequirements.TryReduceRequiredCount(
             requiredSpecificItems,
-            thing,
+            item => item.Matches(thing),
             ref leftToTakeOff
         );
 
@@ -171,7 +171,7 @@ internal sealed class TryReduceRequiredCountTests
 
         var found = ThingDefCountWithRequirements.TryReduceRequiredCount(
             requiredSpecificItems,
-            thingB,
+            item => item.Matches(thingB),
             ref leftToTakeOff
         );
 

@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed the social experience granted when a trade completes ignoring Social Experience from Trade's setting for the daily learning limit. Negotiators got too much from a trade that took them past the limit with the setting on, and too little once past it with the setting off.
 - Fixed trade shuttles destroying items lying where they land, such as goods a colonist dropped there while the shuttle was on its way down. The items are now moved aside.
 - Fixed renegotiating a bought animal, slave or other pawn back to the trader causing a 'load ID already used' error and a corrupted duplicate of the pawn when loading a save made while the trader was still in orbit.
+- Fixed a trade shuttle waiting for an item that no longer existed, even after renegotiating, when you sold several of the same item in different conditions and one was destroyed. Renegotiating away one that had been damaged since the sale could cause the same problem.
 
 ## [0.16.0] - 2026-10-31
 

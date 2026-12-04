@@ -130,28 +130,6 @@ internal sealed class ThingDefCountWithRequirementsMatchesTests
         Expect.IsTrue(required.MatchesIgnoringHitPoints(thing));
     }
 
-    // Regression guard: reducing a sale of an item damaged past tolerance found no requirement to
-    // reduce, so renegotiating couldn't take it off the shuttle's required cargo.
-    [Test]
-    public static void ReducingAnItemDamagedPastToleranceReducesItsRequirement()
-    {
-        var def = RimWorld.ThingDefOf.Apparel_Parka;
-        var thing = MakeThing(def, RimWorld.ThingDefOf.Cloth);
-        List<ThingDefCountWithRequirements> required = [HealthTrackedRequirement(def, thing)];
-        thing.HitPoints = 1;
-        var leftToTakeOff = 1;
-
-        var found = ThingDefCountWithRequirements.TryReduceRequiredCount(
-            required,
-            thing,
-            ref leftToTakeOff
-        );
-
-        Expect.IsTrue(found);
-        Expect.AreEqual(0, leftToTakeOff);
-        Expect.IsEmpty(required);
-    }
-
     [Test]
     public static void ItemDamagedPastToleranceIsReportedAsConditionChanged()
     {

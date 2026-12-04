@@ -984,6 +984,15 @@ internal class ThingDefCountWithRequirements : IExposable
         );
 
     /// <summary>
+    /// How many hit points <paramref name="thing"/> is from the required condition, or 0 if
+    /// condition doesn't matter.
+    /// </summary>
+    internal int HitPointsDrift(Thing thing) =>
+        healthAffectsPrice
+            ? Math.Abs((isInnerThing ? thing.GetInnerIfMinified() : thing).HitPoints - hitPoints)
+            : 0;
+
+    /// <summary>
     /// Whether <paramref name="thing"/> is the required kind of item, whatever condition it's in.
     /// </summary>
     internal bool MatchesIgnoringHitPoints(Thing thing)
@@ -1041,47 +1050,18 @@ internal class ThingDefCountWithRequirements : IExposable
         };
 
     /// <summary>
-    /// Finds the first entry in <paramref name="requiredSpecificItems"/> matching
-    /// <paramref name="thing"/> and reduces its count by <paramref name="leftToTakeOff"/>,
-    /// removing the entry entirely if its count would be fully consumed. An item whose condition
-    /// has drifted out of tolerance still reduces the entry it was sold under.
-    /// </summary>
-    /// <returns><see langword="false"/> if no matching entry was found.</returns>
-    internal static bool TryReduceRequiredCount(
-        List<ThingDefCountWithRequirements> requiredSpecificItems,
-        Thing thing,
-        ref int leftToTakeOff
-    )
-    {
-        var thingDefCount =
-            requiredSpecificItems.FirstOrDefault(t => t.Matches(thing))
-            ?? requiredSpecificItems.FirstOrDefault(t => t.MatchesIgnoringHitPoints(thing));
-        return TryReduceEntry(requiredSpecificItems, thingDefCount, ref leftToTakeOff);
-    }
-
-    /// <summary>
     /// Reduces the first entry in <paramref name="requiredSpecificItems"/> that
     /// <paramref name="isRequirement"/> selects by <paramref name="leftToTakeOff"/>, removing the
     /// entry entirely if its count would be fully consumed.
     /// </summary>
     /// <returns><see langword="false"/> if no entry was selected.</returns>
-    internal static bool TryReduceRequiredCountWhere(
+    internal static bool TryReduceRequiredCount(
         List<ThingDefCountWithRequirements> requiredSpecificItems,
         Func<ThingDefCountWithRequirements, bool> isRequirement,
         ref int leftToTakeOff
-    ) =>
-        TryReduceEntry(
-            requiredSpecificItems,
-            requiredSpecificItems.FirstOrDefault(isRequirement),
-            ref leftToTakeOff
-        );
-
-    private static bool TryReduceEntry(
-        List<ThingDefCountWithRequirements> requiredSpecificItems,
-        ThingDefCountWithRequirements? thingDefCount,
-        ref int leftToTakeOff
     )
     {
+        var thingDefCount = requiredSpecificItems.FirstOrDefault(isRequirement);
         if (thingDefCount == null)
         {
             return false;
