@@ -22,7 +22,7 @@ internal class WorkGiver_HaulMultipleToTransporter : WorkGiver_Scanner
     public override bool ShouldSkip(Pawn pawn, bool forced = false)
     {
         var shouldSkip = base.ShouldSkip(pawn, forced);
-        DebugLog($"Should skip: {shouldSkip}", pawn);
+        DebugLog(() => $"Should skip: {shouldSkip}", pawn);
         return shouldSkip;
     }
 
@@ -38,7 +38,8 @@ internal class WorkGiver_HaulMultipleToTransporter : WorkGiver_Scanner
         )
         {
             DebugLog(
-                $"Transporter is null: {transporter == null}, comp is null: {t.TryGetComp<CompTradeShuttle>() == null}, nothing left to load: {transporter?.AnythingLeftToLoad != true}",
+                () =>
+                    $"Transporter is null: {transporter == null}, comp is null: {t.TryGetComp<CompTradeShuttle>() == null}, nothing left to load: {transporter?.AnythingLeftToLoad != true}",
                 pawn
             );
             return false;
@@ -63,7 +64,7 @@ internal class WorkGiver_HaulMultipleToTransporter : WorkGiver_Scanner
         var thingCount = LoadTransportersJobUtility.FindThingToLoad(pawn, transporter);
         if (thingCount.Thing == null)
         {
-            DebugLog($"Thing is null", pawn);
+            DebugLog(() => $"Thing is null", pawn);
             return false;
         }
         var primaryTransferable = transporter.leftToLoad?.Find(tr =>
@@ -71,7 +72,7 @@ internal class WorkGiver_HaulMultipleToTransporter : WorkGiver_Scanner
         );
         if (primaryTransferable == null)
         {
-            DebugLog($"primaryTransferable is null", pawn);
+            DebugLog(() => $"primaryTransferable is null", pawn);
             return true;
         }
         var committed = JobDriver_HaulMultipleToTransporter.ComputeCommittedCounts(
@@ -82,7 +83,8 @@ internal class WorkGiver_HaulMultipleToTransporter : WorkGiver_Scanner
         if (!v)
         {
             DebugLog(
-                $"primaryTransferable.CountToTransfer: {primaryTransferable.CountToTransfer}, committed.GetValueOrDefault(primaryTransferable): {committed.GetValueOrDefault(primaryTransferable)}",
+                () =>
+                    $"primaryTransferable.CountToTransfer: {primaryTransferable.CountToTransfer}, committed.GetValueOrDefault(primaryTransferable): {committed.GetValueOrDefault(primaryTransferable)}",
                 pawn
             );
         }
@@ -115,18 +117,19 @@ internal class WorkGiver_HaulMultipleToTransporter : WorkGiver_Scanner
     }
 
     // Verbose per-decision tracing of the pickup/hauling logic below, gated on the
-    // dev-messages toggle so it's opt-in and doesn't spam normal play.
-    private static void DebugLog(string message, Pawn? pawn = null)
+    // dev-messages toggle so it's opt-in and doesn't spam normal play. The message is only built
+    // when it prints.
+    internal static void DebugLog(Func<string> produceMessage, Pawn? pawn = null)
     {
         if (Settings._printDevMessages)
         {
             if (pawn != null)
             {
-                Log.Message($"[ROT-Haul WG] {pawn.LabelShort}: {message}");
+                Log.Message($"[ROT-Haul WG] {pawn.LabelShort}: {produceMessage()}");
             }
             else
             {
-                Log.Message($"[ROT-Haul WG] {message}");
+                Log.Message($"[ROT-Haul WG] {produceMessage()}");
             }
         }
     }

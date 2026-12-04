@@ -9,7 +9,7 @@ public partial class FindTradeInteropMod
     {
         _ = PatchAll(Constants.Id);
 
-        RealisticOrbitalTradeMod.Instance.LogMessage(
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             "\"Find / Trade\" interop loaded successfully!"
         );
     }

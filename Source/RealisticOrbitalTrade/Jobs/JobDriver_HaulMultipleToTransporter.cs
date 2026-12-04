@@ -151,12 +151,13 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
     ) => Math.Min(jobCount + carriedOverShortfall, stackCount);
 
     // Verbose per-decision tracing of the pickup/hauling logic below, gated on the
-    // dev-messages toggle so it's opt-in and doesn't spam normal play.
-    private void DebugLog(string message)
+    // dev-messages toggle so it's opt-in and doesn't spam normal play. The message is only built
+    // when it prints.
+    internal void DebugLog(Func<string> produceMessage)
     {
         if (Settings._printDevMessages)
         {
-            Log.Message($"[ROT-Haul] {pawn.LabelShort}: {message}");
+            Log.Message($"[ROT-Haul] {pawn.LabelShort}: {produceMessage()}");
         }
     }
 
@@ -201,9 +202,9 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
             return;
         }
 
-        DebugLog(
+        DebugLog(() =>
             $"EjectUndeliveredCargo: job ended ({condition}) with {_carriedThings.Count} "
-                + "item(s) still in inventory - dropping them."
+            + "item(s) still in inventory - dropping them."
         );
         EjectUndeliveredCargoCore();
     }
@@ -215,9 +216,9 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
             return;
         }
 
-        DebugLog(
+        DebugLog(() =>
             $"EjectUndeliveredCargo: job ended with {_carriedThings.Count} item(s) still in "
-                + "inventory - dropping them."
+            + "inventory - dropping them."
         );
         EjectUndeliveredCargoCore();
     }
@@ -264,7 +265,7 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
         var transporter = Transporter;
         if (transporter == null)
         {
-            DebugLog("Notify_Starting: no transporter on targetB, bailing out.");
+            DebugLog(() => "Notify_Starting: no transporter on targetB, bailing out.");
             return;
         }
 
@@ -274,10 +275,10 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
         using var haulReservationScope = TradeHaulReservationContext.Enter(pawn, transporter);
 
         var thingCount = LoadTransportersJobUtility.FindThingToLoad(pawn, transporter);
-        DebugLog(
+        DebugLog(() =>
             $"Notify_Starting: FindThingToLoad -> "
-                + $"{thingCount.Thing?.LabelCap ?? "null"} x{thingCount.Count} "
-                + $"(FreeSpace={MassUtility.FreeSpace(pawn):F2}kg)"
+            + $"{thingCount.Thing?.LabelCap ?? "null"} x{thingCount.Count} "
+            + $"(FreeSpace={MassUtility.FreeSpace(pawn):F2}kg)"
         );
         if (thingCount.Thing == null)
         {
@@ -287,9 +288,9 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
         var leftToLoad = transporter.leftToLoad;
         var primaryTransferable = leftToLoad?.Find(t => t.things.Contains(thingCount.Thing));
         var committed = ComputeCommittedCounts(transporter, pawn);
-        DebugLog(
+        DebugLog(() =>
             "Notify_Starting: committed counts from other pawns -> "
-                + string.Join(", ", committed.Select(kv => $"{kv.Key.ThingDef.label}={kv.Value}"))
+            + string.Join(", ", committed.Select(kv => $"{kv.Key.ThingDef.label}={kv.Value}"))
         );
 
         var primaryCount = thingCount.Count;
@@ -300,10 +301,10 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
                 primaryCount,
                 Math.Max(0, primaryTransferable.CountToTransfer - alreadyCommitted)
             );
-            DebugLog(
+            DebugLog(() =>
                 $"Notify_Starting: primary transferable {primaryTransferable.ThingDef.label} "
-                    + $"CountToTransfer={primaryTransferable.CountToTransfer} "
-                    + $"alreadyCommitted={alreadyCommitted} -> primaryCount clamped to {primaryCount}"
+                + $"CountToTransfer={primaryTransferable.CountToTransfer} "
+                + $"alreadyCommitted={alreadyCommitted} -> primaryCount clamped to {primaryCount}"
             );
         }
 
@@ -312,7 +313,7 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
         // this pawn to usefully pick up.
         if (primaryCount <= 0)
         {
-            DebugLog("Notify_Starting: primaryCount <= 0 after clamping, bailing out.");
+            DebugLog(() => "Notify_Starting: primaryCount <= 0 after clamping, bailing out.");
             return;
         }
 
@@ -337,9 +338,9 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
                 )
             )
             {
-                DebugLog(
+                DebugLog(() =>
                     $"Notify_Starting: dropping primary {thingCount.Thing.LabelCap} - "
-                        + "reservation failed."
+                    + "reservation failed."
                 );
                 return;
             }
@@ -356,25 +357,25 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
                 );
             }
             _handCarryGroupCount = 1;
-            DebugLog(
+            DebugLog(() =>
                 $"Notify_Starting: queued primary {thingCount.Thing.LabelCap} x{primaryCount} "
-                    + "as a standalone hand-carry (pawn, or no batchable transferable)."
+                + "as a standalone hand-carry (pawn, or no batchable transferable)."
             );
             return;
         }
 
         QueueItems(transporter, thingCount.Thing, primaryTransferable, primaryCount, committed);
 
-        DebugLog(
+        DebugLog(() =>
             $"Notify_Starting: final plan -> "
-                + string.Join(
-                    ", ",
-                    job.GetTargetQueue(TargetIndex.A)
-                        .Select(
-                            (t, i) =>
-                                $"{t.Thing?.LabelCap}x{(i < job.countQueue.Count ? job.countQueue[i] : -1)}"
-                        )
-                )
+            + string.Join(
+                ", ",
+                job.GetTargetQueue(TargetIndex.A)
+                    .Select(
+                        (t, i) =>
+                            $"{t.Thing?.LabelCap}x{(i < job.countQueue.Count ? job.countQueue[i] : -1)}"
+                    )
+            )
         );
     }
 
@@ -530,9 +531,9 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
     )
     {
         var remainingMassCapacity = MassUtility.FreeSpace(pawn);
-        DebugLog(
+        DebugLog(() =>
             $"QueueItems: FreeSpace={remainingMassCapacity:F2}kg (primary not yet committed to "
-                + "inventory - it's swept just like any other candidate)."
+            + "inventory - it's swept just like any other candidate)."
         );
 
         var remainingNeeded = new Dictionary<TransferableOneWay, int>();
@@ -571,13 +572,10 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
             }
         }
 
-        DebugLog(
+        DebugLog(() =>
             $"QueueItems: {candidates.Count} additional candidate stack(s) found across "
-                + $"{transporter.leftToLoad.Count} transferable(s) still needed; remainingNeeded -> "
-                + string.Join(
-                    ", ",
-                    remainingNeeded.Select(kv => $"{kv.Key.ThingDef.label}={kv.Value}")
-                )
+            + $"{transporter.leftToLoad.Count} transferable(s) still needed; remainingNeeded -> "
+            + string.Join(", ", remainingNeeded.Select(kv => $"{kv.Key.ThingDef.label}={kv.Value}"))
         );
 
         // PositionHeld, not Position - a genepack sitting in a genebank is never Spawned, so its
@@ -611,9 +609,9 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
             );
             if (countToTake <= 0 || !ReserveForHaul(thing, countToTake))
             {
-                DebugLog(
+                DebugLog(() =>
                     $"QueueItems: dropping {thing.LabelCap} - countToTake={countToTake}, "
-                        + $"reserve={(countToTake > 0 ? pawn.CanReserve(thing) : (bool?)null)}."
+                    + $"reserve={(countToTake > 0 ? pawn.CanReserve(thing) : (bool?)null)}."
                 );
                 return null;
             }
@@ -625,10 +623,10 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
             remainingMassCapacity -= countToTake * unitMass;
             TradeAgreement?.ReconcileReservation(transferable, remainingNeeded[transferable]);
 
-            DebugLog(
+            DebugLog(() =>
                 $"QueueItems: queued {thing.LabelCap} x{countToTake} (ceiling={ceiling}, "
-                    + $"unitMass={unitMass:F2}kg) into inventory; remainingMassCapacity now "
-                    + $"{remainingMassCapacity:F2}kg."
+                + $"unitMass={unitMass:F2}kg) into inventory; remainingMassCapacity now "
+                + $"{remainingMassCapacity:F2}kg."
             );
 
             // Mass, not need or physical stock, is what cut this short - the rest of the stack is
@@ -640,10 +638,10 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
                 return null;
             }
 
-            DebugLog(
+            DebugLog(() =>
                 $"QueueItems: {leftover} unit(s) of {thing.LabelCap} didn't fit in inventory - "
-                    + "it's exactly where the pawn already is, so it takes over as the pending "
-                    + "hand-carry candidate immediately."
+                + "it's exactly where the pawn already is, so it takes over as the pending "
+                + "hand-carry candidate immediately."
             );
             return (thing, transferable, leftover);
         }
@@ -684,10 +682,10 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
                 ) <= 0
             )
             {
-                DebugLog(
+                DebugLog(() =>
                     $"QueueItems: inventory has no more room for {pending.Thing.LabelCap} "
-                        + $"(remainingMassCapacity={remainingMassCapacity:F2}kg) - stopping the "
-                        + "inventory sweep early so nearby candidates stay available for hand-carry top-off."
+                    + $"(remainingMassCapacity={remainingMassCapacity:F2}kg) - stopping the "
+                    + "inventory sweep early so nearby candidates stay available for hand-carry top-off."
                 );
                 break;
             }
@@ -715,18 +713,18 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
             if (closestDistanceSquared > SearchForMoreRadius * SearchForMoreRadius)
             {
                 // Nothing closer to the current sweep position is worth a detour for either.
-                DebugLog(
+                DebugLog(() =>
                     $"QueueItems: nearest remaining candidate {candidate.LabelCap} is "
-                        + $"{distance:F1} tiles away (> {SearchForMoreRadius}), stopping sweep."
+                    + $"{distance:F1} tiles away (> {SearchForMoreRadius}), stopping sweep."
                 );
                 break;
             }
 
             if (!remainingNeeded.TryGetValue(transferable, out var stillNeeded) || stillNeeded <= 0)
             {
-                DebugLog(
+                DebugLog(() =>
                     $"QueueItems: skipping {candidate.LabelCap} ({transferable.ThingDef.label}) "
-                        + "- nothing still needed for its transferable."
+                    + "- nothing still needed for its transferable."
                 );
                 continue;
             }
@@ -744,26 +742,26 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
                 // put back for a later iteration rather than lost.
                 candidates.Add((candidate, transferable, available));
                 pending = leftover;
-                DebugLog(
+                DebugLog(() =>
                     $"QueueItems: {leftover.Thing.LabelCap} leftover (distance=0.0) is now the "
-                        + "pending hand-carry candidate, ahead of "
-                        + $"{candidate.LabelCap} (distance={distance:F1})."
+                    + "pending hand-carry candidate, ahead of "
+                    + $"{candidate.LabelCap} (distance={distance:F1})."
                 );
             }
             else
             {
                 pending = (candidate, transferable, available);
                 searchPosition = candidate.PositionHeld;
-                DebugLog(
+                DebugLog(() =>
                     $"QueueItems: {candidate.LabelCap} (distance={distance:F1}) is now the pending "
-                        + "hand-carry candidate."
+                    + "hand-carry candidate."
                 );
             }
         }
 
         QueueHandCarryGroup(pending, candidates, remainingNeeded);
 
-        DebugLog("QueueItems: sweep finished.");
+        DebugLog(() => "QueueItems: sweep finished.");
     }
 
     /// <summary>
@@ -785,10 +783,10 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
         var countToCarry = Math.Min(pending.Ceiling, stillNeeded);
         if (countToCarry <= 0 || !ReserveForHaul(pending.Thing, countToCarry))
         {
-            DebugLog(
+            DebugLog(() =>
                 $"QueueItems: dropping pending hand-carry topper {pending.Thing.LabelCap} - "
-                    + $"countToCarry={countToCarry}, reserve="
-                    + $"{(countToCarry > 0 ? pawn.CanReserve(pending.Thing) : (bool?)null)}."
+                + $"countToCarry={countToCarry}, reserve="
+                + $"{(countToCarry > 0 ? pawn.CanReserve(pending.Thing) : (bool?)null)}."
             );
             _handCarryGroupCount = 0;
             return;
@@ -806,9 +804,9 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
         var groupTotal = countToCarry;
         var stackLimit = pending.Thing.def.stackLimit;
         var searchPosition = pending.Thing.PositionHeld;
-        DebugLog(
+        DebugLog(() =>
             $"QueueItems: queued {pending.Thing.LabelCap} x{countToCarry} as the trip's "
-                + $"hand-carry topper, uncapped by mass (stackLimit={stackLimit})."
+            + $"hand-carry topper, uncapped by mass (stackLimit={stackLimit})."
         );
 
         while (groupTotal < stackLimit && candidates.Count > 0)
@@ -834,16 +832,18 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
 
             if (closestIndex == -1)
             {
-                DebugLog("QueueItems: no more mergeable stacks found to top off the hand-carry.");
+                DebugLog(() =>
+                    "QueueItems: no more mergeable stacks found to top off the hand-carry."
+                );
                 break;
             }
 
             var distance = Math.Sqrt(closestDistanceSquared);
             if (closestDistanceSquared > SearchForMoreRadius * SearchForMoreRadius)
             {
-                DebugLog(
+                DebugLog(() =>
                     $"QueueItems: nearest mergeable stack {candidates[closestIndex].Thing.LabelCap} "
-                        + $"is {distance:F1} tiles away (> {SearchForMoreRadius}), stopping top-off."
+                    + $"is {distance:F1} tiles away (> {SearchForMoreRadius}), stopping top-off."
                 );
                 break;
             }
@@ -856,10 +856,10 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
             var mergeCount = Math.Min(Math.Min(mergeAvailable, mergeStillNeeded), roomLeft);
             if (mergeCount <= 0 || !ReserveForHaul(mergeCandidate, mergeCount))
             {
-                DebugLog(
+                DebugLog(() =>
                     $"QueueItems: skipping top-off candidate {mergeCandidate.LabelCap} - "
-                        + $"mergeCount={mergeCount}, reserve="
-                        + $"{(mergeCount > 0 ? pawn.CanReserve(mergeCandidate) : (bool?)null)}."
+                    + $"mergeCount={mergeCount}, reserve="
+                    + $"{(mergeCount > 0 ? pawn.CanReserve(mergeCandidate) : (bool?)null)}."
                 );
                 continue;
             }
@@ -874,10 +874,10 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
             groupTotal += mergeCount;
             groupCount++;
             searchPosition = mergeCandidate.PositionHeld;
-            DebugLog(
+            DebugLog(() =>
                 $"QueueItems: topped off hand-carry with {mergeCandidate.LabelCap} "
-                    + $"x{mergeCount} (distance={distance:F1}); carried stack now "
-                    + $"{groupTotal}/{stackLimit}."
+                + $"x{mergeCount} (distance={distance:F1}); carried stack now "
+                + $"{groupTotal}/{stackLimit}."
             );
         }
 
@@ -1012,10 +1012,10 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
                     _ = _pendingMassShortfall.Remove(thing);
                 }
                 var countToCarry = ComputeHandCarryCount(job.count, shortfall, thing.stackCount);
-                DebugLog(
+                DebugLog(() =>
                     $"carryGatheredThing: {thing.LabelCap} job.count={job.count} "
-                        + (shortfall > 0 ? $"shortfallCarriedOver={shortfall} " : "")
-                        + $"stackCount={thing.stackCount} -> countToCarry={countToCarry}"
+                    + (shortfall > 0 ? $"shortfallCarriedOver={shortfall} " : "")
+                    + $"stackCount={thing.stackCount} -> countToCarry={countToCarry}"
                 );
                 if (countToCarry <= 0)
                 {
@@ -1039,11 +1039,11 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
                     massCappedCount,
                     thing.stackCount
                 );
-                DebugLog(
+                DebugLog(() =>
                     $"takeThing: {thing.LabelCap} job.count={job.count} "
-                        + $"massCappedCount={massCappedCount} stackCount={thing.stackCount} "
-                        + $"(FreeSpace={MassUtility.FreeSpace(pawn):F2}kg) -> "
-                        + $"countToPickUp={countToPickUp}"
+                    + $"massCappedCount={massCappedCount} stackCount={thing.stackCount} "
+                    + $"(FreeSpace={MassUtility.FreeSpace(pawn):F2}kg) -> "
+                    + $"countToPickUp={countToPickUp}"
                 );
                 if (countToPickUp <= 0)
                 {
@@ -1055,10 +1055,10 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
                 {
                     _pendingMassShortfall[thing] =
                         _pendingMassShortfall.GetValueOrDefault(thing) + shortfall;
-                    DebugLog(
+                    DebugLog(() =>
                         $"takeThing: {shortfall} unit(s) of {thing.LabelCap} short of plan due to "
-                            + "mass - carrying the shortfall forward to whatever queue entry "
-                            + "hand-carries the rest of this same stack."
+                        + "mass - carrying the shortfall forward to whatever queue entry "
+                        + "hand-carries the rest of this same stack."
                     );
                 }
 
@@ -1122,23 +1122,23 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
         var logExtractedTarget = new Toil
         {
             initAction = () =>
-                DebugLog(
+                DebugLog(() =>
                     $"MakeNewToils: extracted {TargetThingA?.LabelCap ?? "null"} "
-                        + $"x{job.count} from queue "
-                        + $"({job.GetTargetQueue(TargetIndex.A).Count} item(s) still queued)."
+                    + $"x{job.count} from queue "
+                    + $"({job.GetTargetQueue(TargetIndex.A).Count} item(s) still queued)."
                 ),
         };
 
-        DebugLog(
+        DebugLog(() =>
             "MakeNewToils: starting job with queue -> "
-                + string.Join(
-                    ", ",
-                    job.GetTargetQueue(TargetIndex.A)
-                        .Select(
-                            (t, i) =>
-                                $"{t.Thing?.LabelCap}x{(i < job.countQueue.Count ? job.countQueue[i] : -1)}"
-                        )
-                )
+            + string.Join(
+                ", ",
+                job.GetTargetQueue(TargetIndex.A)
+                    .Select(
+                        (t, i) =>
+                            $"{t.Thing?.LabelCap}x{(i < job.countQueue.Count ? job.countQueue[i] : -1)}"
+                    )
+            )
         );
 
         yield return nextTarget;

@@ -13,7 +13,7 @@ public partial class SocialEXPFromTradeInteropMod
         RealisticOrbitalTradeGameComponent.ExposeDataExtra += SocialExpGrantTracker.ExposeData;
         RealisticOrbitalTradeGameComponent.TradeAgreementEnded += SocialExpGrantTracker.Resolve;
 
-        RealisticOrbitalTradeMod.Instance.LogMessage(
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             "\"Social Experience from Trade\" interop loaded successfully!"
         );
     }

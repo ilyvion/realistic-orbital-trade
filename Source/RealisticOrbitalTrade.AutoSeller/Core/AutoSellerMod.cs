@@ -9,6 +9,8 @@ public partial class AutoSellerMod
     {
         _ = PatchAll(Constants.Id);
 
-        RealisticOrbitalTradeMod.Instance.LogMessage("\"AutoSeller\" interop loaded successfully!");
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
+            "\"AutoSeller\" interop loaded successfully!"
+        );
     }
 }

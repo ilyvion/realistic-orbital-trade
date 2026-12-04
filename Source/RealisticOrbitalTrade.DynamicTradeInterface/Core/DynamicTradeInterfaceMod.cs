@@ -9,7 +9,7 @@ public partial class DynamicTradeInterfaceMod
     {
         _ = PatchAll(Constants.Id);
 
-        RealisticOrbitalTradeMod.Instance.LogMessage(
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             "\"Dynamic Trade Interface\" interop loaded successfully!"
         );
     }

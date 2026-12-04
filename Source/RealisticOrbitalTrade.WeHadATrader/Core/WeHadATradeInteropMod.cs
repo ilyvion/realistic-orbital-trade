@@ -9,7 +9,7 @@ public partial class WeHadATraderInteropMod
     {
         _ = PatchAll(Constants.Id);
 
-        RealisticOrbitalTradeMod.Instance.LogMessage(
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             "\"We Had a Trader?\" interop loaded successfully!"
         );
     }

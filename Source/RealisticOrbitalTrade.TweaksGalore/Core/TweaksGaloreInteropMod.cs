@@ -9,7 +9,7 @@ public partial class TweaksGaloreInteropMod
     {
         _ = PatchAll(Constants.Id);
 
-        RealisticOrbitalTradeMod.Instance.LogMessage(
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             "\"Tweaks Galore\" interop loaded successfully!"
         );
     }

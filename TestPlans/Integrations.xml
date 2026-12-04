@@ -1,0 +1,26 @@
+<TestPlan>
+    <name>Integrations</name>
+    <jobs>
+        <li>
+            <name>Every integration loaded together</name>
+            <commandLineArgs>--test --where "class == IntegrationLoadedLoggingTests"</commandLineArgs>
+            <loadWithMods>
+                <li>brrainz.harmony</li>
+                <li>ludeon.rimworld</li>
+                <li>ludeon.rimworld.royalty</li>
+                <li>ilyvion.laboratory</li>
+                <li>supes.autoseller.core</li>
+                <li>zeracronius.dynamictradeinterface</li>
+                <li>memegoddess.tdsbugfixes</li>
+                <li>memegoddess.tdfindlib</li>
+                <li>memegoddess.findandtrade</li>
+                <li>krelinos.socialexpfromtrade</li>
+                <li>neronix17.toolbox</li>
+                <li>neronix17.tweaksgalore</li>
+                <li>mlie.wehadatrader</li>
+                <li>ilyvion.realisticorbitaltrade</li>
+            </loadWithMods>
+            <timeOut>600</timeOut>
+        </li>
+    </jobs>
+</TestPlan>
