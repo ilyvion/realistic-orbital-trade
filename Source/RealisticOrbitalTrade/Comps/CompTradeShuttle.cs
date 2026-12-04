@@ -79,6 +79,9 @@ internal class CompTradeShuttle : ThingComp
 
     internal Action? cancelTradeAction;
 
+    // Per shuttle, so that each broken shuttle is reported.
+    private bool hasLoggedRenegotiationImpossible;
+
     private CompTransporter Transporter
     {
         get
@@ -873,8 +876,9 @@ internal class CompTradeShuttle : ThingComp
         {
             if (tradeAgreement == null)
             {
-                RealisticOrbitalTradeMod.Instance.LogError(
-                    "tradeAgreement is null in CompTradeShuttle. This is a bug, renegotiation impossible."
+                RealisticOrbitalTradeMod.Instance.LogErrorOnce(
+                    "tradeAgreement is null in CompTradeShuttle. This is a bug, renegotiation impossible.",
+                    ref hasLoggedRenegotiationImpossible
                 );
                 return new FloatMenuOption(
                     "tradeAgreement is null in CompTradeShuttle. This is a bug, renegotiation impossible.",
