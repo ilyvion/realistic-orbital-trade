@@ -81,6 +81,7 @@ internal class CompTradeShuttle : ThingComp
 
     // Per shuttle, so that each broken shuttle is reported.
     private bool hasLoggedRenegotiationImpossible;
+    private bool hasLoggedAutoloadingImpossible;
 
     private CompTransporter Transporter
     {
@@ -472,8 +473,9 @@ internal class CompTradeShuttle : ThingComp
 
         if (tradeAgreement == null)
         {
-            RealisticOrbitalTradeMod.Instance.LogError(
-                "tradeAgreement is null in CompTradeShuttle. This is a bug, autoloading impossible."
+            RealisticOrbitalTradeMod.Instance.LogErrorOnce(
+                "tradeAgreement is null in CompTradeShuttle. This is a bug, autoloading impossible.",
+                ref hasLoggedAutoloadingImpossible
             );
             return;
         }
