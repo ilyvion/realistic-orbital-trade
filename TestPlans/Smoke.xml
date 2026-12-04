@@ -11,7 +11,7 @@
                 <li>ilyvion.laboratory</li>
                 <li>ilyvion.realisticorbitaltrade</li>
             </loadWithMods>
-            <timeOut>300000</timeOut>
+            <timeOut>300</timeOut>
         </li>
     </jobs>
 </TestPlan>

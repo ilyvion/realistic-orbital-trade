@@ -12,7 +12,7 @@
                 <li>krelinos.socialexpfromtrade</li>
                 <li>ilyvion.realisticorbitaltrade</li>
             </loadWithMods>
-            <timeOut>600000</timeOut>
+            <timeOut>600</timeOut>
         </li>
         <li>
             <!-- Loading ROT first orders its TryExecute prefix before Social Experience from
@@ -27,7 +27,7 @@
                 <li>ilyvion.realisticorbitaltrade</li>
                 <li>krelinos.socialexpfromtrade</li>
             </loadWithMods>
-            <timeOut>600000</timeOut>
+            <timeOut>600</timeOut>
         </li>
     </jobs>
 </TestPlan>
