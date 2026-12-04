@@ -79,7 +79,7 @@ internal class RealisticOrbitalTradeGameComponent : GameComponent
 
     public TradeAgreement StartTradeAgreement(TradeShip tradeShip, Pawn negotiator)
     {
-        RealisticOrbitalTradeMod.Instance.LogDevMessage(() =>
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             $"Starting trade agreement with {tradeShip} using {negotiator}"
         );
         var tradeAgreement = new TradeAgreement(
@@ -124,7 +124,7 @@ internal class RealisticOrbitalTradeGameComponent : GameComponent
 
     public void EndTradeAgreement(TradeAgreement tradeAgreement, bool successful = false)
     {
-        RealisticOrbitalTradeMod.Instance.LogDevMessage(() =>
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             $"Ending trade agreement with {tradeAgreement.tradeShip} using {tradeAgreement.negotiator} (successful: {successful})"
         );
         tradeAgreement.tradeShip.GetData().activeTradeAgreement = null;

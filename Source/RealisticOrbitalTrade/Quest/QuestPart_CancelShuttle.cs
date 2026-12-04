@@ -59,7 +59,7 @@ internal abstract class QuestPart_CancelShuttle : QuestPartActivable
         base.PostQuestAdded();
         if (shuttle?.TryGetComp<CompTradeShuttle>(out var compTradeShuttle) ?? false)
         {
-            RealisticOrbitalTradeMod.Instance.LogDevMessage(() =>
+            RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
                 "Setting cancel trade action on CompTradeShuttle"
             );
             compTradeShuttle.cancelTradeAction = Complete;

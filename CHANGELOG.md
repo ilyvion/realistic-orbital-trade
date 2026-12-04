@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Dependencies
 
-- ilyvion's Laboratory: v0.29.0
+- ilyvion's Laboratory: v0.30.0
 
 > [!IMPORTANT]  
 > This release requires an update to ilyvion's Laboratory!
@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A trade shuttle keeps loading while the negotiator is unavailable. A new negotiator is only needed to renegotiate the trade.
 - A negotiator who has left the shuttle's map now counts as unavailable, so the trade can't be renegotiated until they return or another colonist takes over.
+- Log messages tracing the normal steps of a trade now only appear when RimWorld's 'Verbose logging' option is on, not whenever Development mode is.
 
 ### Fixed
 

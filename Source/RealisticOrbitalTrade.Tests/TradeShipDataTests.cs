@@ -49,28 +49,24 @@ internal sealed class TradeShipDataTests
     }
 
     // Loading a save constructs a ship that has no def yet, so creating its data that early would
-    // throw while formatting the dev mode log message.
+    // throw while formatting the verbose log message.
     [Test]
-    public static void DataSurvivesSaveLoadInDevMode()
-    {
-        var devMode = Prefs.DevMode;
-        Prefs.DevMode = true;
-        try
-        {
-            var saved = NewTradeShip();
-            saved.GetData().ticksUntilCommsClosed = 1234;
-            saved.GetData().minimumTradeThreshold = 5678;
-            var loaded = new TradeShip();
+    public static void DataSurvivesSaveLoadWithVerboseLogging() =>
+        _ = LogCapture.Run(
+            logVerbose: true,
+            devMode: true,
+            () =>
+            {
+                var saved = NewTradeShip();
+                saved.GetData().ticksUntilCommsClosed = 1234;
+                saved.GetData().minimumTradeThreshold = 5678;
+                var loaded = new TradeShip();
 
-            ScribeRoundTrip.Run(saved, loaded);
+                ScribeRoundTrip.Run(saved, loaded);
 
-            Expect.ReferencesAreNotEqual(saved.GetData(), loaded.GetData());
-            Expect.AreEqual(1234, loaded.GetData().ticksUntilCommsClosed);
-            Expect.AreEqual(5678, loaded.GetData().minimumTradeThreshold);
-        }
-        finally
-        {
-            Prefs.DevMode = devMode;
-        }
-    }
+                Expect.ReferencesAreNotEqual(saved.GetData(), loaded.GetData());
+                Expect.AreEqual(1234, loaded.GetData().ticksUntilCommsClosed);
+                Expect.AreEqual(5678, loaded.GetData().minimumTradeThreshold);
+            }
+        );
 }

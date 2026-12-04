@@ -14,7 +14,7 @@ internal class TradeShipData : IExposable
 
     public TradeShipData(TradeShip tradeShip, bool getting)
     {
-        RealisticOrbitalTradeMod.Instance.LogDevMessage(() =>
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             $"Instantiating new TradeShipData instance for {tradeShip} (getting? {getting})"
         );
 
@@ -80,7 +80,7 @@ internal static class TradeShipExtensions
 
     private static TradeShipData CreateData(TradeShip tradeShip)
     {
-        RealisticOrbitalTradeMod.Instance.LogDevMessage(() =>
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             $"Generating new TradeShipData value for {tradeShip} ({tradeShip.GetHashCode()} -- {tradeShip.GetUniqueLoadID()})"
         );
         return new(tradeShip, true);

@@ -42,7 +42,7 @@ internal static class Rimworld_TradeShip_GiveSoldThingToPlayer
         {
             _ = __instance.soldPrisoners.Remove(item);
         }
-        RealisticOrbitalTradeMod.Instance.LogDevMessage(() =>
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             $"Adding {thing.Label} to list of things to give to player on successful trade"
         );
         _ = tradeAgreement.thingsSoldToPlayer.TryAddOrTransfer(thing);
@@ -71,7 +71,7 @@ internal static class Rimworld_TradeShip_GiveSoldThingToTrader
             return true;
         }
 
-        RealisticOrbitalTradeMod.Instance.LogDevMessage(() =>
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             $"Adding {toGive.LabelCapNoCount} x{countToGive} to list of things player needs to load onto shuttle"
         );
         if (toGive is Pawn pawn)
