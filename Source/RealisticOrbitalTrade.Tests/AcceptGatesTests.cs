@@ -13,7 +13,13 @@ internal sealed class AcceptGatesTests
         [],
     ];
 
-    private static Rimworld_TradeDeal_TryExecute.AcceptRejection Evaluate(
+    private static void ExpectAccepted(AcceptRejection? rejection) => Expect.IsNull(rejection);
+
+    private static void ExpectRefused<TRejection>(AcceptRejection? rejection)
+        where TRejection : AcceptRejection =>
+        Expect.AreEqual(typeof(TRejection), rejection?.GetType());
+
+    private static AcceptRejection? Evaluate(
         bool useThreshold = false,
         float combinedValue = 0f,
         float threshold = 0f,
@@ -24,7 +30,7 @@ internal sealed class AcceptGatesTests
         bool isRenegotiation = false,
         bool canAfford = true,
         bool departing = false,
-        bool increasesLoadedGoods = false,
+        (Tradeable tradeable, int amount)? loadedGoodsIncrease = null,
         bool isFullCancellation = false
     ) =>
         Rimworld_TradeDeal_TryExecute.EvaluateAcceptGates(
@@ -37,39 +43,30 @@ internal sealed class AcceptGatesTests
             isRenegotiation,
             canAfford,
             departing,
-            increasesLoadedGoods,
+            loadedGoodsIncrease,
             isFullCancellation
         );
 
     [Test]
-    public static void DealThatPassesEveryGateIsAccepted() =>
-        Expect.AreEqual(Rimworld_TradeDeal_TryExecute.AcceptRejection.None, Evaluate());
+    public static void DealThatPassesEveryGateIsAccepted() => ExpectAccepted(Evaluate());
 
     [Test]
     public static void ValueBelowThresholdIsRefused() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.BelowThreshold,
+        ExpectRefused<AcceptRejection.BelowThreshold>(
             Evaluate(useThreshold: true, combinedValue: 99f, threshold: 100f)
         );
 
     [Test]
     public static void ValueEqualToThresholdIsAccepted() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.None,
-            Evaluate(useThreshold: true, combinedValue: 100f, threshold: 100f)
-        );
+        ExpectAccepted(Evaluate(useThreshold: true, combinedValue: 100f, threshold: 100f));
 
     [Test]
     public static void ThresholdIsIgnoredWhenNotInUse() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.None,
-            Evaluate(useThreshold: false, combinedValue: 0f, threshold: 100f)
-        );
+        ExpectAccepted(Evaluate(useThreshold: false, combinedValue: 0f, threshold: 100f));
 
     [Test]
     public static void ThresholdIsReportedBeforeCapacity() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.BelowThreshold,
+        ExpectRefused<AcceptRejection.BelowThreshold>(
             Evaluate(
                 useThreshold: true,
                 combinedValue: 0f,
@@ -81,8 +78,7 @@ internal sealed class AcceptGatesTests
 
     [Test]
     public static void ItemTooHeavyForAShuttleIsRefused() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.OverOutgoingCapacity,
+        ExpectRefused<AcceptRejection.OverOutgoingCapacity>(
             Rimworld_TradeDeal_TryExecute.EvaluateAcceptGates(
                 false,
                 0f,
@@ -93,15 +89,14 @@ internal sealed class AcceptGatesTests
                 false,
                 true,
                 false,
-                false,
+                null,
                 false
             )
         );
 
     [Test]
     public static void RenegotiationNeedingMoreShuttlesThanWereSentIsRefused() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.OverOutgoingCapacity,
+        ExpectRefused<AcceptRejection.OverOutgoingCapacity>(
             Evaluate(
                 plan:
                 [
@@ -115,8 +110,7 @@ internal sealed class AcceptGatesTests
 
     [Test]
     public static void RenegotiationUsingExactlyTheShuttlesSentIsAccepted() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.None,
+        ExpectAccepted(
             Evaluate(
                 plan:
                 [
@@ -130,8 +124,7 @@ internal sealed class AcceptGatesTests
 
     [Test]
     public static void OutgoingCapacityIsReportedBeforeIncomingCapacity() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.OverOutgoingCapacity,
+        ExpectRefused<AcceptRejection.OverOutgoingCapacity>(
             Evaluate(
                 plan:
                 [
@@ -145,15 +138,11 @@ internal sealed class AcceptGatesTests
 
     [Test]
     public static void BoughtItemTooHeavyForAShuttleIsRefused() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.OverIncomingCapacity,
-            Evaluate(boughtItemTooHeavy: true)
-        );
+        ExpectRefused<AcceptRejection.OverIncomingCapacity>(Evaluate(boughtItemTooHeavy: true));
 
     [Test]
     public static void PurchaseNeedingSeveralShuttlesIsAccepted() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.None,
+        ExpectAccepted(
             Evaluate(
                 incomingPlan:
                 [
@@ -165,8 +154,7 @@ internal sealed class AcceptGatesTests
 
     [Test]
     public static void RenegotiatingAPurchaseOntoMoreShuttlesIsAccepted() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.None,
+        ExpectAccepted(
             Evaluate(
                 incomingPlan:
                 [
@@ -180,67 +168,76 @@ internal sealed class AcceptGatesTests
 
     [Test]
     public static void UnaffordableRenegotiationIsRefused() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.CannotAfford,
+        ExpectRefused<AcceptRejection.CannotAfford>(
             Evaluate(isRenegotiation: true, canAfford: false)
         );
 
     [Test]
     public static void IncreasingLoadedGoodsAfterDepartureIsRefused() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.CantChangeLoadedGoods,
-            Evaluate(isRenegotiation: true, departing: true, increasesLoadedGoods: true)
+        ExpectRefused<AcceptRejection.CantChangeLoadedGoods>(
+            Evaluate(
+                isRenegotiation: true,
+                departing: true,
+                loadedGoodsIncrease: (new Tradeable(), 1)
+            )
         );
+
+    [Test]
+    public static void LoadedGoodsRefusalNamesWhatWasIncreasedAndByHowMuch()
+    {
+        Tradeable tradeable = new();
+
+        var rejection =
+            Evaluate(isRenegotiation: true, departing: true, loadedGoodsIncrease: (tradeable, 3))
+            as AcceptRejection.CantChangeLoadedGoods;
+
+        Expect.ReferencesAreEqual(tradeable, rejection?.Tradeable);
+        Expect.AreEqual(3, rejection?.Amount);
+    }
 
     [Test]
     public static void ReducingLoadedGoodsAfterDepartureIsAccepted() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.None,
-            Evaluate(isRenegotiation: true, departing: true, increasesLoadedGoods: false)
-        );
+        ExpectAccepted(Evaluate(isRenegotiation: true, departing: true, loadedGoodsIncrease: null));
 
     [Test]
     public static void IncreasingSoldGoodsIsAllowedWhenNotRenegotiatingBecauseOfDeparture() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.None,
-            Evaluate(isRenegotiation: true, departing: false, increasesLoadedGoods: true)
+        ExpectAccepted(
+            Evaluate(
+                isRenegotiation: true,
+                departing: false,
+                loadedGoodsIncrease: (new Tradeable(), 1)
+            )
         );
 
     [Test]
     public static void CancellingEverythingInARenegotiationAsksForConfirmation() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.FullCancellation,
+        ExpectRefused<AcceptRejection.FullCancellation>(
             Evaluate(isRenegotiation: true, isFullCancellation: true)
         );
 
     [Test]
     public static void EmptyNewTradeIsNotTreatedAsACancellation() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.None,
-            Evaluate(isRenegotiation: false, isFullCancellation: true)
-        );
+        ExpectAccepted(Evaluate(isRenegotiation: false, isFullCancellation: true));
 
     [Test]
     public static void RenegotiationOnlyGatesAreSkippedForANewTrade() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.None,
+        ExpectAccepted(
             Evaluate(
                 isRenegotiation: false,
                 canAfford: false,
                 departing: true,
-                increasesLoadedGoods: true
+                loadedGoodsIncrease: (new Tradeable(), 1)
             )
         );
 
     [Test]
     public static void AffordabilityIsReportedBeforeLoadedGoodsChange() =>
-        Expect.AreEqual(
-            Rimworld_TradeDeal_TryExecute.AcceptRejection.CannotAfford,
+        ExpectRefused<AcceptRejection.CannotAfford>(
             Evaluate(
                 isRenegotiation: true,
                 canAfford: false,
                 departing: true,
-                increasesLoadedGoods: true,
+                loadedGoodsIncrease: (new Tradeable(), 1),
                 isFullCancellation: true
             )
         );

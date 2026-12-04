@@ -12,7 +12,7 @@ internal sealed class TradeDealExecutionLoggingTests
     private static readonly string[] departureTraces =
     [
         "Departure renegotiation accept check: ",
-        "Blocking departure renegotiation accept: ",
+        "Blocking departure renegotiation accept: Steel blocked by 1 (",
         "TradeDeal.TryExecute postfix: __result=False",
         "TradeDeal.TryExecute postfix: __result=True",
     ];

@@ -43,12 +43,10 @@ internal static class Rimworld_TradeDeal_TryExecute
         }
 
         var canAfford = true;
-        var increasesLoadedGoods = false;
         var isFullCancellation = false;
         List<Tradeable> newTradeables = [];
         List<Tradeable> originalTradeables = [];
-        Tradeable? loadedGoodsTradeable = null;
-        var blockingAmount = 0;
+        (Tradeable tradeable, int amount)? loadedGoodsIncrease = null;
         if (isRenegotiation)
         {
             // Vanilla's Dialog_Trade recalculates the silver tradeable every frame
@@ -101,11 +99,13 @@ internal static class Rimworld_TradeDeal_TryExecute
                     + $"changes=[{string.Join(", ", allChanges.Select(c => $"{c.direction}:{c.tradeable.ThingDef?.defName}:{c.amount}"))}]"
                 );
 
-                (_, loadedGoodsTradeable, blockingAmount) = allChanges.FirstOrDefault(change =>
-                    change.direction == TradeAgreement.TransferDirection.ToTrader
-                    && change.amount > 0
-                );
-                increasesLoadedGoods = loadedGoodsTradeable != null;
+                loadedGoodsIncrease = allChanges
+                    .Where(change =>
+                        change.direction == TradeAgreement.TransferDirection.ToTrader
+                        && change.amount > 0
+                    )
+                    .Select(change => ((Tradeable, int)?)(change.tradeable, change.amount))
+                    .FirstOrDefault();
             }
 
             isFullCancellation = TradeAgreement.IsFullCancellation(newTradeables);
@@ -121,112 +121,106 @@ internal static class Rimworld_TradeDeal_TryExecute
             isRenegotiation,
             canAfford,
             Utils.RenegotiatingBecauseDeparting,
-            increasesLoadedGoods,
+            loadedGoodsIncrease,
             isFullCancellation
         );
-        switch (rejection)
+        if (rejection != null)
         {
-            case AcceptRejection.None:
-                break;
-
-            case AcceptRejection.BelowThreshold:
-                Rimworld_Dialog_Trade_DoWindowContents.lastTradeValueFlashTime = Time.time;
-                Reject(
-                    "RealisticOrbitalTrade.TradeLessThanMinimumTradeThreshold".Translate(
-                        combinedTradeValue.ToStringMoney(),
-                        ((float)minimumTradeThreshold).ToStringMoney()
-                    )
-                );
-                break;
-
-            case AcceptRejection.OverOutgoingCapacity:
-                Rimworld_Dialog_Trade_DoWindowContents.lastMassFlashTime = Time.time;
-                Reject(
-                    shuttleLimit is { } limit
-                        ? "RealisticOrbitalTrade.TradeExceedsShuttleMassCapacity".Translate(
-                            outgoingMass.ToStringEnsureThreshold(limit * massCapacity, 1),
-                            (limit * massCapacity).ToString("F0", CultureInfo.CurrentCulture)
+            rejection.Switch(
+                belowThreshold: _ =>
+                {
+                    Rimworld_Dialog_Trade_DoWindowContents.lastTradeValueFlashTime = Time.time;
+                    Reject(
+                        "RealisticOrbitalTrade.TradeLessThanMinimumTradeThreshold".Translate(
+                            combinedTradeValue.ToStringMoney(),
+                            ((float)minimumTradeThreshold).ToStringMoney()
                         )
-                        : "RealisticOrbitalTrade.TradeContainsItemTooHeavyForShuttle".Translate(
+                    );
+                },
+                overOutgoingCapacity: _ =>
+                {
+                    Rimworld_Dialog_Trade_DoWindowContents.lastMassFlashTime = Time.time;
+                    Reject(
+                        shuttleLimit is { } limit
+                            ? "RealisticOrbitalTrade.TradeExceedsShuttleMassCapacity".Translate(
+                                outgoingMass.ToStringEnsureThreshold(limit * massCapacity, 1),
+                                (limit * massCapacity).ToString("F0", CultureInfo.CurrentCulture)
+                            )
+                            : "RealisticOrbitalTrade.TradeContainsItemTooHeavyForShuttle".Translate(
+                                massCapacity.ToString("F0", CultureInfo.CurrentCulture)
+                            )
+                    );
+                },
+                overIncomingCapacity: _ =>
+                {
+                    Rimworld_Dialog_Trade_DoWindowContents.lastIncomingMassFlashTime = Time.time;
+                    Reject(
+                        "RealisticOrbitalTrade.TradeContainsBoughtItemTooHeavyForShuttle".Translate(
                             massCapacity.ToString("F0", CultureInfo.CurrentCulture)
                         )
-                );
-                break;
-
-            case AcceptRejection.OverIncomingCapacity:
-                Rimworld_Dialog_Trade_DoWindowContents.lastIncomingMassFlashTime = Time.time;
-                Reject(
-                    "RealisticOrbitalTrade.TradeContainsBoughtItemTooHeavyForShuttle".Translate(
-                        massCapacity.ToString("F0", CultureInfo.CurrentCulture)
-                    )
-                );
-                break;
-
-            case AcceptRejection.CannotAfford:
-                // Setting the static directly (rather than Dialog_Trade.FlashSilver(), an instance
-                // method) flashes the currency row under DTI too - DTI's own Window_DynamicTrade.
-                // DrawCurrencyRow reads this exact same vanilla field, and WindowOfType<Dialog_Trade>
-                // finds nothing to call FlashSilver() on when DTI, not the vanilla dialog, is open.
-                Dialog_Trade.lastCurrencyFlashTime = Time.time;
-                Reject("MessageColonyCannotAfford".Translate());
-                break;
-
-            case AcceptRejection.CantChangeLoadedGoods:
-                var originalCount = originalTradeables
-                    .FirstOrDefault(t => t.ThingDef == loadedGoodsTradeable!.ThingDef)
-                    ?.CountToTransfer;
-                RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
-                    $"Blocking departure renegotiation accept: {loadedGoodsTradeable!.LabelCap} "
-                    + $"blocked by {blockingAmount} (original CountToTransfer="
-                    + $"{originalCount}, new CountToTransfer="
-                    + $"{loadedGoodsTradeable.CountToTransfer})"
-                );
-
-                // Silver's own row never shows this ceiling on its own (see MaxPayableSilver) -
-                // flash it here the same way the affordability check does, so the player has some
-                // visual cue pointing at which row is actually blocking Accept.
-                if (loadedGoodsTradeable!.IsCurrency)
+                    );
+                },
+                cannotAfford: _ =>
                 {
+                    // Setting the static directly (rather than Dialog_Trade.FlashSilver(), an instance
+                    // method) flashes the currency row under DTI too - DTI's own Window_DynamicTrade.
+                    // DrawCurrencyRow reads this exact same vanilla field, and WindowOfType<Dialog_Trade>
+                    // finds nothing to call FlashSilver() on when DTI, not the vanilla dialog, is open.
                     Dialog_Trade.lastCurrencyFlashTime = Time.time;
+                    Reject("MessageColonyCannotAfford".Translate());
+                },
+                cantChangeLoadedGoods: cantChange =>
+                {
+                    var originalCount = originalTradeables
+                        .FirstOrDefault(t => t.ThingDef == cantChange.Tradeable.ThingDef)
+                        ?.CountToTransfer;
+                    RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
+                        $"Blocking departure renegotiation accept: {cantChange.Tradeable.LabelCap} "
+                        + $"blocked by {cantChange.Amount} (original CountToTransfer="
+                        + $"{originalCount}, new CountToTransfer="
+                        + $"{cantChange.Tradeable.CountToTransfer})"
+                    );
+
+                    // Silver's own row never shows this ceiling on its own (see MaxPayableSilver) -
+                    // flash it here the same way the affordability check does, so the player has some
+                    // visual cue pointing at which row is actually blocking Accept.
+                    if (cantChange.Tradeable.IsCurrency)
+                    {
+                        Dialog_Trade.lastCurrencyFlashTime = Time.time;
+                    }
+
+                    Reject(
+                        "RealisticOrbitalTrade.CantChangeLoadedGoods".Translate(
+                            cantChange.Tradeable.LabelCap,
+                            Math.Abs(originalCount ?? 0)
+                        )
+                    );
+                },
+                fullCancellation: _ =>
+                {
+                    var toTraderCompTradeShuttle =
+                        tradeAgreementForQuest.toTraderTransportShip?.shipThing.TryGetComp<CompTradeShuttle>();
+                    Find.WindowStack.Add(
+                        Dialog_MessageBox.CreateConfirmation(
+                            "RealisticOrbitalTrade.DidYouMeanToCancel".Translate(),
+                            () =>
+                            {
+                                if (toTraderCompTradeShuttle?.cancelTradeAction != null)
+                                {
+                                    toTraderCompTradeShuttle.cancelTradeAction.Invoke();
+                                }
+                                else
+                                {
+                                    RealisticOrbitalTradeMod.Instance.LogError(
+                                        "Can't cancel trade; cancelTradeAction is null!"
+                                    );
+                                }
+                            }
+                        )
+                    );
                 }
+            );
 
-                Reject(
-                    "RealisticOrbitalTrade.CantChangeLoadedGoods".Translate(
-                        loadedGoodsTradeable.LabelCap,
-                        Math.Abs(originalCount ?? 0)
-                    )
-                );
-                break;
-
-            case AcceptRejection.FullCancellation:
-                var toTraderCompTradeShuttle =
-                    tradeAgreementForQuest.toTraderTransportShip?.shipThing.TryGetComp<CompTradeShuttle>();
-                Find.WindowStack.Add(
-                    Dialog_MessageBox.CreateConfirmation(
-                        "RealisticOrbitalTrade.DidYouMeanToCancel".Translate(),
-                        () =>
-                        {
-                            if (toTraderCompTradeShuttle?.cancelTradeAction != null)
-                            {
-                                toTraderCompTradeShuttle.cancelTradeAction.Invoke();
-                            }
-                            else
-                            {
-                                RealisticOrbitalTradeMod.Instance.LogError(
-                                    "Can't cancel trade; cancelTradeAction is null!"
-                                );
-                            }
-                        }
-                    )
-                );
-                break;
-
-            default:
-                break;
-        }
-
-        if (rejection != AcceptRejection.None)
-        {
             actuallyTraded = false;
             __result = false;
             return false;
@@ -254,25 +248,15 @@ internal static class Rimworld_TradeDeal_TryExecute
         }
     }
 
-    internal enum AcceptRejection
-    {
-        None,
-        BelowThreshold,
-        OverOutgoingCapacity,
-        OverIncomingCapacity,
-        CannotAfford,
-        CantChangeLoadedGoods,
-        FullCancellation,
-    }
-
     /// <summary>
     /// The first reason accepting a deal must be refused, in the order the checks run, or
-    /// <see cref="AcceptRejection.None"/>. The last three only apply to a renegotiation, and
-    /// <paramref name="increasesLoadedGoods"/> only to one triggered by the trader departing.
+    /// <see langword="null"/> if it can be accepted. The last three only apply to a renegotiation,
+    /// and <paramref name="loadedGoodsIncrease"/>, the first thing the deal sells more of than was
+    /// agreed, only to one triggered by the trader departing.
     /// A <see langword="null"/> <paramref name="incomingPlan"/> means something bought is too heavy
     /// for a shuttle.
     /// </summary>
-    internal static AcceptRejection EvaluateAcceptGates(
+    internal static AcceptRejection? EvaluateAcceptGates(
         bool useMinimumTradeThreshold,
         float combinedTradeValue,
         float minimumTradeThreshold,
@@ -282,7 +266,7 @@ internal static class Rimworld_TradeDeal_TryExecute
         bool isRenegotiation,
         bool canAfford,
         bool renegotiatingBecauseDeparting,
-        bool increasesLoadedGoods,
+        (Tradeable tradeable, int amount)? loadedGoodsIncrease,
         bool isFullCancellation
     )
     {
@@ -292,16 +276,16 @@ internal static class Rimworld_TradeDeal_TryExecute
             shuttleLimit
         );
         var overIncoming = incomingPlan == null;
-        var cantChangeLoadedGoods = renegotiatingBecauseDeparting && increasesLoadedGoods;
 
-        return belowThreshold ? AcceptRejection.BelowThreshold
-            : overOutgoing ? AcceptRejection.OverOutgoingCapacity
-            : overIncoming ? AcceptRejection.OverIncomingCapacity
-            : !isRenegotiation ? AcceptRejection.None
-            : !canAfford ? AcceptRejection.CannotAfford
-            : cantChangeLoadedGoods ? AcceptRejection.CantChangeLoadedGoods
-            : isFullCancellation ? AcceptRejection.FullCancellation
-            : AcceptRejection.None;
+        return belowThreshold ? new AcceptRejection.BelowThreshold()
+            : overOutgoing ? new AcceptRejection.OverOutgoingCapacity()
+            : overIncoming ? new AcceptRejection.OverIncomingCapacity()
+            : !isRenegotiation ? null
+            : !canAfford ? new AcceptRejection.CannotAfford()
+            : renegotiatingBecauseDeparting && loadedGoodsIncrease is var (tradeable, amount)
+                ? new AcceptRejection.CantChangeLoadedGoods(tradeable, amount)
+            : isFullCancellation ? new AcceptRejection.FullCancellation()
+            : null;
     }
 
     private static void Postfix(bool __result, bool actuallyTraded)
