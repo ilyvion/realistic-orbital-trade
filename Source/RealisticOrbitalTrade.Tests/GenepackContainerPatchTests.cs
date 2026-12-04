@@ -10,9 +10,11 @@ internal sealed class GenepackContainerPatchTests
     private static readonly AccessTools.FieldRef<ListerThings, List<IHaulSource>> HaulSourcesRef =
         AccessTools.FieldRefAccess<ListerThings, List<IHaulSource>>("haulSources");
 
-    private static Thing SpawnGenebank(Map map)
+    private static Thing SpawnGenebank(Map map) => SpawnGenebank(map, new IntVec3(6, 0, 6));
+
+    private static Thing SpawnGenebank(Map map, IntVec3 offsetFromCenter)
     {
-        var cell = CellFinder.RandomClosewalkCellNear(map.Center + new IntVec3(6, 0, 6), map, 10);
+        var cell = CellFinder.RandomClosewalkCellNear(map.Center + offsetFromCenter, map, 10);
         return GenSpawn.Spawn(
             ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("GeneBank")),
             cell,
@@ -48,6 +50,47 @@ internal sealed class GenepackContainerPatchTests
         finally
         {
             genebank.Destroy();
+        }
+    }
+
+    [Test]
+    public static void EachContainerHasItsOwnHaulSource()
+    {
+        var map = Find.CurrentMap;
+        var first = SpawnGenebank(map);
+        // Far enough from the first that the two can't overlap.
+        var second = SpawnGenebank(map, new IntVec3(-20, 0, -20));
+        try
+        {
+            var firstComp = first.TryGetComp<CompGenepackContainer>();
+            var secondComp = second.TryGetComp<CompGenepackContainer>();
+            Expect.IsTrue(
+                GenepackContainerHaulSourceRegistry.TryGetHaulSource(firstComp, out var firstSource)
+            );
+            Expect.IsTrue(
+                GenepackContainerHaulSourceRegistry.TryGetHaulSource(
+                    secondComp,
+                    out var secondSource
+                )
+            );
+            Expect.IsFalse(ReferenceEquals(firstSource, secondSource));
+            Expect.IsTrue(
+                ReferenceEquals(
+                    firstComp.GetDirectlyHeldThings(),
+                    firstSource!.GetDirectlyHeldThings()
+                )
+            );
+            Expect.IsTrue(
+                ReferenceEquals(
+                    secondComp.GetDirectlyHeldThings(),
+                    secondSource!.GetDirectlyHeldThings()
+                )
+            );
+        }
+        finally
+        {
+            first.Destroy();
+            second.Destroy();
         }
     }
 

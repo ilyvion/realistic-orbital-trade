@@ -7,6 +7,7 @@ using RealisticOrbitalTrade.Comps;
 #if v1_5_OR_GREATER
 using System.Diagnostics.CodeAnalysis;
 using Verse.AI;
+using Waylith.Injection;
 #endif
 
 namespace RealisticOrbitalTrade.Patch;
@@ -427,14 +428,19 @@ internal sealed class CompGenepackContainerHaulSource(CompGenepackContainer comp
     public IThingHolder? ParentHolder => comp.ParentHolder;
 }
 
+// An injected field accessor's body never reads its receiver.
+#pragma warning disable CA1822 // Mark members as static
 internal static class GenepackContainerHaulSourceRegistry
 {
-#pragma warning disable IDE0028 // Collection initialization can be simplified (not constructible via [] on older target frameworks)
-    private static readonly ConditionalWeakTable<
-        CompGenepackContainer,
-        CompGenepackContainerHaulSource
-    > HaulSources = new();
-#pragma warning restore IDE0028 // Collection initialization can be simplified
+    extension(CompGenepackContainer comp)
+    {
+        [InjectedField]
+        private CompGenepackContainerHaulSource? HaulSource
+        {
+            get => throw new InvalidOperationException("not injected");
+            set => throw new InvalidOperationException("not injected");
+        }
+    }
 
     private static readonly AccessTools.FieldRef<
         ListerThings,
@@ -443,27 +449,27 @@ internal static class GenepackContainerHaulSourceRegistry
         "haulSources"
     );
 
-    internal static bool IsRegistered(CompGenepackContainer comp) =>
-        HaulSources.TryGetValue(comp, out _);
+    internal static bool IsRegistered(CompGenepackContainer comp) => comp.HaulSource is not null;
 
     internal static bool TryGetHaulSource(
         CompGenepackContainer comp,
         [NotNullWhen(true)] out CompGenepackContainerHaulSource? haulSource
-    ) => HaulSources.TryGetValue(comp, out haulSource);
+    )
+    {
+        haulSource = comp.HaulSource;
+        return haulSource is not null;
+    }
 
     internal static void Register(CompGenepackContainer comp, Map map)
     {
-        var haulSource = HaulSources.GetValue(
-            comp,
-            static c => new CompGenepackContainerHaulSource(c)
-        );
+        var haulSource = comp.HaulSource ??= new CompGenepackContainerHaulSource(comp);
         map.haulDestinationManager.AddHaulSource(haulSource);
         ListerThingsHaulSourcesRef(map.listerThings).Add(haulSource);
     }
 
     internal static void Unregister(CompGenepackContainer comp, Map map)
     {
-        if (!HaulSources.TryGetValue(comp, out var haulSource))
+        if (comp.HaulSource is not { } haulSource)
         {
             return;
         }
@@ -472,6 +478,7 @@ internal static class GenepackContainerHaulSourceRegistry
         _ = ListerThingsHaulSourcesRef(map.listerThings).Remove(haulSource);
     }
 }
+#pragma warning restore CA1822 // Mark members as static
 
 [HarmonyPatch(typeof(Thing), nameof(Thing.SpawnSetup))]
 internal static class Rimworld_Thing_SpawnSetup_RegisterGenepackContainerHaulSource
