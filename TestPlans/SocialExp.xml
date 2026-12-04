@@ -3,7 +3,7 @@
     <jobs>
         <li>
             <name>Social Experience from Trade integration</name>
-            <commandLineArgs>--test --where "class == SocialExpGrantTrackerTests || class == SocialExpPatchTargetTests || class == SocialExpRenegotiationEndToEndTests"</commandLineArgs>
+            <commandLineArgs>--test --where "class == PendingSocialExpGainTests || class == SocialExpDailyLimitTests || class == SocialExpGrantTrackerTests || class == SocialExpPatchTargetTests || class == SocialExpRenegotiationEndToEndTests"</commandLineArgs>
             <loadWithMods>
                 <li>brrainz.harmony</li>
                 <li>ludeon.rimworld</li>

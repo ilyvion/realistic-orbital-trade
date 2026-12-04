@@ -27,4 +27,38 @@ internal readonly record struct PendingSocialExpGain(float BuyValue, float SellV
         }
         return experience;
     }
+
+    /// <summary>
+    /// Mirrors how Social Experience from Trade applies its daily learning limit setting. Returns
+    /// the amount to pass to a single <c>Learn</c> call, which multiplies all of it by
+    /// <paramref name="learnRate"/>.
+    /// </summary>
+    /// <param name="experience">The result of <see cref="ComputeExperience"/>.</param>
+    /// <param name="respectDailyLimit">Their <c>RespectDailyLearningLimit</c> setting.</param>
+    /// <param name="learnedToday">The skill's <c>xpSinceMidnight</c>.</param>
+    /// <param name="learnRate">The skill's current <c>LearnRateFactor</c>, which already includes
+    /// the game's reduction if <paramref name="saturated"/>.</param>
+    /// <param name="saturated">The skill's <c>LearningSaturatedToday</c>.</param>
+    internal static float ApplyDailyLimit(
+        float experience,
+        bool respectDailyLimit,
+        float learnedToday,
+        float learnRate,
+        bool saturated
+    )
+    {
+        if (!respectDailyLimit)
+        {
+            return saturated ? experience / SkillRecord.SaturatedLearningFactor : experience;
+        }
+
+        if (learnedToday >= SkillRecord.MaxFullRateXpPerDay)
+        {
+            return experience;
+        }
+
+        var untilLimit = (SkillRecord.MaxFullRateXpPerDay - learnedToday) / learnRate;
+        var belowLimit = Math.Min(untilLimit, experience);
+        return belowLimit + ((experience - belowLimit) * SkillRecord.SaturatedLearningFactor);
+    }
 }

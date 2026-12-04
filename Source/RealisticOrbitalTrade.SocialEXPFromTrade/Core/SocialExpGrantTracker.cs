@@ -75,16 +75,23 @@ internal static class SocialExpGrantTracker
 
     private static void Grant(Pawn negotiator, PendingSocialExpGain pending)
     {
-        var experience = pending.ComputeExperience(
-            ExpSettings.BuyingMultiplier,
-            ExpSettings.SellingMultiplier,
-            ExpSettings.InspiredMultiplier
+        var social = negotiator.skills.GetSkill(SkillDefOf.Social);
+        var learnRate = social.LearnRateFactor(false);
+        var experience = PendingSocialExpGain.ApplyDailyLimit(
+            pending.ComputeExperience(
+                ExpSettings.BuyingMultiplier,
+                ExpSettings.SellingMultiplier,
+                ExpSettings.InspiredMultiplier
+            ),
+            ExpSettings.RespectDailyLearningLimit,
+            social.xpSinceMidnight,
+            learnRate,
+            social.LearningSaturatedToday
         );
 
         if (PawnUtility.ShouldSendNotificationAbout(negotiator) && ExpSettings.NotifyPlayer)
         {
-            var displayedExperience =
-                experience * negotiator.skills.GetSkill(SkillDefOf.Social).LearnRateFactor(false);
+            var displayedExperience = experience * learnRate;
             Messages.Message(
                 "SocialEXPFromTrade.Notification".Translate(
                     negotiator.LabelShort,

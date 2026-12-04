@@ -70,4 +70,34 @@ internal sealed class PendingSocialExpGainTests
         // ((10 * 2) + (20 * 3)) * 5 = 400
         Expect.AreEqual(400f, result);
     }
+
+    // Limit respected: in full up to 4000 learned today, a fifth of the rest. The learning rate
+    // decides how much experience it takes to get there.
+    [TestCase(1000f, true, 0f, 1f, false, ExpectedResult = 1000f)]
+    [TestCase(1000f, true, 3000f, 1f, false, ExpectedResult = 1000f)]
+    [TestCase(2000f, true, 3000f, 1f, false, ExpectedResult = 1200f)]
+    [TestCase(2000f, true, 3000f, 2f, false, ExpectedResult = 800f)]
+    [TestCase(2000f, true, 3000f, 0.5f, false, ExpectedResult = 2000f)]
+    // Limit respected and already reached: the game's own reduction is all that applies.
+    [TestCase(1000f, true, 4000f, 1f, false, ExpectedResult = 1000f)]
+    [TestCase(1000f, true, 5000f, 0.2f, true, ExpectedResult = 1000f)]
+    // Limit ignored: in full even when going past it, and the game's reduction is cancelled out.
+    [TestCase(2000f, false, 3000f, 1f, false, ExpectedResult = 2000f)]
+    [TestCase(1000f, false, 5000f, 0.2f, true, ExpectedResult = 5000f)]
+    // A negotiator who can't learn never reaches the limit.
+    [TestCase(1000f, true, 0f, 0f, false, ExpectedResult = 1000f)]
+    public static float ApplyDailyLimitFollowsTheSetting(
+        float experience,
+        bool respectDailyLimit,
+        float learnedToday,
+        float learnRate,
+        bool saturated
+    ) =>
+        PendingSocialExpGain.ApplyDailyLimit(
+            experience,
+            respectDailyLimit,
+            learnedToday,
+            learnRate,
+            saturated
+        );
 }

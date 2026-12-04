@@ -59,6 +59,12 @@
             Link="ScribeRoundTrip.cs"
         />
         <Compile Include="..\RealisticOrbitalTrade.Tests\TradeScene.cs" Link="TradeScene.cs" />
+        <Reference Include="SocialEXPFromTrade">
+            <HintPath>$(RimWorldSteamWorkshopFolderPath)\3400608063\$(RimWorldVersion)\Assemblies\SocialEXPFromTrade.dll</HintPath>
+            <CopyLocal>False</CopyLocal>
+            <Private>false</Private>
+        </Reference>
+        <Publicize Include="Assembly-CSharp:Verse.Messages.liveMessages" />
         <Publicize Include="Assembly-CSharp:Verse.Rand.StateCompressed" />
     </ItemGroup>
     <ItemGroup Condition="'$(RimWorldVersion)' != '1.6' And '$(RimWorldVersion)' != '1.7'">
