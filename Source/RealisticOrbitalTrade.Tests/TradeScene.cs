@@ -1254,6 +1254,9 @@ internal sealed class TradeScene : IDisposable
         }
         shuttleTransporter.massCapacity = previousShuttleCapacity;
         Find.TickManager.CurTimeSpeed = previousTimeSpeed;
+        // The ticks a scene runs count towards the next autosave, which would otherwise be due as
+        // soon as the normal interval is back and land in the next test.
+        Find.Autosaver.ticksSinceSave = 0;
         Prefs.AutosaveIntervalDays = previousAutosaveIntervalDays;
         TradeShipData.tradeAgreementForQuest = null;
         Utils.EndRenegotiation();

@@ -26,6 +26,7 @@
     <ItemGroup>
         <Publicize Include="Assembly-CSharp:Verse.Messages.liveMessages" />
         <Publicize Include="Assembly-CSharp:Verse.Prefs.data" />
+        <Publicize Include="Assembly-CSharp:RimWorld.Autosaver.ticksSinceSave" />
         <Publicize Include="Assembly-CSharp:Verse.Rand.StateCompressed" />
     </ItemGroup>
     <ItemGroup>

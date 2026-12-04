@@ -65,6 +65,7 @@
             <Private>false</Private>
         </Reference>
         <Publicize Include="Assembly-CSharp:Verse.Messages.liveMessages" />
+        <Publicize Include="Assembly-CSharp:RimWorld.Autosaver.ticksSinceSave" />
         <Publicize Include="Assembly-CSharp:Verse.Rand.StateCompressed" />
     </ItemGroup>
     <ItemGroup Condition="'$(RimWorldVersion)' != '1.6' And '$(RimWorldVersion)' != '1.7'">
