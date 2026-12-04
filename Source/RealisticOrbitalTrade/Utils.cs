@@ -180,7 +180,7 @@ internal static class Utils
     {
         if (!tradeAgreement.NegotiatorAvailable)
         {
-            RealisticOrbitalTradeMod.Instance.LogDevMessage(
+            RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
                 "TryBeginDepartureRenegotiation failing because there is no negotiator available"
             );
             return false;
@@ -200,7 +200,7 @@ internal static class Utils
             var loadedOnlyTradeables = tradeAgreement.LoadedOnlyTradeables();
             if (TradeAgreement.IsFullCancellation(loadedOnlyTradeables))
             {
-                RealisticOrbitalTradeMod.Instance.LogDevMessage(
+                RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
                     "TryBeginDepartureRenegotiation failing because this is a full cancellation"
                 );
                 return false;

@@ -2,6 +2,7 @@
 [assembly: InternalsVisibleTo("RealisticOrbitalTrade.WeHadATrader")]
 [assembly: InternalsVisibleTo("RealisticOrbitalTrade.DynamicTradeInterface")]
 [assembly: InternalsVisibleTo("RealisticOrbitalTrade.AutoSeller")]
+[assembly: InternalsVisibleTo("RealisticOrbitalTrade.AutoSeller.Tests")]
 [assembly: InternalsVisibleTo("RealisticOrbitalTrade.SocialEXPFromTrade")]
 [assembly: InternalsVisibleTo("RealisticOrbitalTrade.SocialEXPFromTrade.Tests")]
 [assembly: InternalsVisibleTo("RealisticOrbitalTrade.FindTrade")]

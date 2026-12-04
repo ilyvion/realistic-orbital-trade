@@ -26,7 +26,7 @@ internal static class FindTrade_TradeDealProcessor_DoTradeShips
         // A renegotiation or an unfinished trade owns the static agreement slot; leave it alone
         if (Utils.RenegotiatingAgreement != null)
         {
-            RealisticOrbitalTradeMod.Instance.LogDevMessage(
+            RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
                 "Skipping Find / Trade barter with trade ships: a trade is being renegotiated"
             );
             return false;
@@ -36,7 +36,7 @@ internal static class FindTrade_TradeDealProcessor_DoTradeShips
             // Trade windows pause the game, so one can only be open here if it opened this tick
             if (Find.WindowStack.WindowsForcePause)
             {
-                RealisticOrbitalTradeMod.Instance.LogDevMessage(
+                RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
                     "Skipping Find / Trade barter with trade ships: a trade window is open"
                 );
                 return false;

@@ -74,9 +74,9 @@ internal static class FindTrade_TradeDealProcessor_DoTradeDeal
             return;
         }
 
-        RealisticOrbitalTradeMod.Instance.LogDevMessage(
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             $"Skipping Find / Trade barter with {tradeShip.TraderName}: trade value "
-                + $"{combinedTradeValue} is below the minimum trade threshold {minimumTradeThreshold}"
+            + $"{combinedTradeValue} is below the minimum trade threshold {minimumTradeThreshold}"
         );
         foreach (var tradeable in deal.AllTradeables)
         {

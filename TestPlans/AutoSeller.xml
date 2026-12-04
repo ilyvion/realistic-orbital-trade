@@ -1,0 +1,18 @@
+<TestPlan>
+    <name>AutoSeller</name>
+    <jobs>
+        <li>
+            <name>Auto Seller integration</name>
+            <commandLineArgs>--test --where "class =~ AutoSeller"</commandLineArgs>
+            <loadWithMods>
+                <li>brrainz.harmony</li>
+                <li>ludeon.rimworld</li>
+                <li>ludeon.rimworld.royalty</li>
+                <li>ilyvion.laboratory</li>
+                <li>supes.autoseller.core</li>
+                <li>ilyvion.realisticorbitaltrade</li>
+            </loadWithMods>
+            <timeOut>600</timeOut>
+        </li>
+    </jobs>
+</TestPlan>

@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <UseLaboratory>true</UseLaboratory>
+        <RootNamespace>RealisticOrbitalTrade.AutoSeller.Tests</RootNamespace>
+        <AssemblyName>RealisticOrbitalTrade.AutoSeller.Tests</AssemblyName>
+        <OutputPath>../../Integrations/AutoSeller/$(RimWorldVersion)/Assemblies</OutputPath>
+        <SupportedRimWorldVersions>1.6;1.7</SupportedRimWorldVersions>
+    </PropertyGroup>
+    <!--
+        Dev-only test assembly for the Auto Seller integration, built and run in-game via DevTools
+        (https://github.com/ilyvion/SmashPhil-DevTools.git). Its output is deployed alongside
+        RealisticOrbitalTrade.AutoSeller.dll into Integrations/AutoSeller/<version>/Assemblies,
+        which LoadFolders.xml only loads when Auto Seller (supes.autoseller.core) is active, so
+        these tests are only discovered when there's an Auto Seller install for them to exercise.
+        Run them with the AutoSeller test plan (TestPlans/AutoSeller.xml).
+
+        It's listed in RealisticOrbitalTrade.sln so it always builds locally, but
+        RealisticOrbitalTrade.sln omits a Release|Any CPU.Build.0 line for this project's GUID, so
+        a Release-configuration build (what CI/release use) skips it and its output never lands in
+        a shipped release.
+
+        DevTools only supports RimWorld 1.6 and 1.7. DevTools' own OutDir is relative to its clone
+        location, so it's redirected to this mod's <version>/Assemblies folder, where DevTools.dll
+        must sit to be loaded.
+    -->
+    <ItemGroup>
+        <Publicize Include="Assembly-CSharp:Verse.Prefs.data" />
+        <Publicize Include="Assembly-CSharp:Verse.Rand.StateCompressed" />
+        <Publicize Include="RWAutoSell:RWAutoSell.AI.JobDriver_AutoSell.FailToil" />
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\RealisticOrbitalTrade\RealisticOrbitalTrade.csproj">
+            <CopyLocal>False</CopyLocal>
+            <Private>false</Private>
+        </ProjectReference>
+        <ProjectReference Include="..\RealisticOrbitalTrade.AutoSeller\RealisticOrbitalTrade.AutoSeller.csproj">
+            <CopyLocal>False</CopyLocal>
+            <Private>false</Private>
+        </ProjectReference>
+        <Reference Include="RWAutoSell">
+            <HintPath>$(RimWorldSteamWorkshopFolderPath)\1440321094\$(RimWorldVersion)\Assemblies\RWAutoSell.dll</HintPath>
+            <CopyLocal>False</CopyLocal>
+            <Private>false</Private>
+        </Reference>
+    </ItemGroup>
+    <ItemGroup Condition="'$(RimWorldVersion)' == '1.6' Or '$(RimWorldVersion)' == '1.7'">
+        <ProjectReference
+            Include="$(ProjectDependenciesBasePath)\Third-Party\DevTools\DevTools\DevTools.csproj"
+            AdditionalProperties="RimWorldVersion=$(RimWorldVersion);OutDir=$(MSBuildThisFileDirectory)..\..\$(RimWorldVersion)\Assemblies\"
+        >
+            <CopyLocal>False</CopyLocal>
+            <Private>false</Private>
+        </ProjectReference>
+        <Compile Include="..\RealisticOrbitalTrade.Tests\LogCapture.cs" Link="LogCapture.cs" />
+        <Compile Include="..\RealisticOrbitalTrade.Tests\TradeScene.cs" Link="TradeScene.cs" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(RimWorldVersion)' != '1.6' And '$(RimWorldVersion)' != '1.7'">
+        <Compile Remove="**/*.cs" />
+    </ItemGroup>
+</Project>

@@ -1380,7 +1380,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
 
     private void SendSoldItemLostLetter(string itemDescription)
     {
-        RealisticOrbitalTradeMod.Instance.LogDevMessage(
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             "Sending sold item lost letter\n" + StackTraceUtility.ExtractStackTrace()
         );
         Find.LetterStack.ReceiveLetter(
@@ -1399,7 +1399,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     // there's nothing to describe it with.
     private void SendSoldItemsLostOnLoadLetter()
     {
-        RealisticOrbitalTradeMod.Instance.LogDevMessage(
+        RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             "Sending sold item(s) lost (on load) letter\n" + StackTraceUtility.ExtractStackTrace()
         );
         Find.LetterStack.ReceiveLetter(
