@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed the Social Experience from Trade integration not loading on RimWorld 1.4 to 1.6 with that mod's latest update, which granted the experience as soon as a deal was accepted and caused an error when renegotiating a trade.
 - Fixed the 'Print dev log messages' setting continuing to fill the log after Development mode was turned off, which also hides the setting.
 - Fixed the social experience granted when a trade completes ignoring Social Experience from Trade's setting for the daily learning limit. Negotiators got too much from a trade that took them past the limit with the setting on, and too little once past it with the setting off.
+- Fixed trade shuttles destroying items lying where they land, such as goods a colonist dropped there while the shuttle was on its way down. The items are now moved aside.
 
 ## [0.16.0] - 2026-10-31
 
