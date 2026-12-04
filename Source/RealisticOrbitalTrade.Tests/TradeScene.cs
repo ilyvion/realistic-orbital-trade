@@ -116,6 +116,10 @@ internal sealed class TradeScene : IDisposable
             "An earlier test leaked trade shuttles onto the map"
         );
         Expect.IsEmpty(
+            map.mapPawns.FreeColonistsSpawned,
+            "An earlier test leaked colonists onto the map"
+        );
+        Expect.IsEmpty(
             Find.WindowStack.Windows.OfType<Dialog_MessageBox>(),
             "An earlier test left a message box open"
         );
@@ -127,6 +131,7 @@ internal sealed class TradeScene : IDisposable
         // mid-test, so the storyteller stays off while a scene runs.
         storytellerWasEnabled = DebugSettings.enableStoryteller;
         DebugSettings.enableStoryteller = false;
+        Find.Storyteller.incidentQueue.Clear();
         // Colonists in a mental break or a social fight don't work and walk through forbidden doors.
         randomMentalStatesWereEnabled = DebugSettings.enableRandomMentalStates;
         DebugSettings.enableRandomMentalStates = false;
@@ -1123,6 +1128,14 @@ internal sealed class TradeScene : IDisposable
         yield break;
     }
 
+    // Queued incidents fire even with the storyteller off, and the game queues a stranger joining
+    // the colony when its last able colonist dies or is downed.
+    private static void DoTick()
+    {
+        Find.Storyteller.incidentQueue.Clear();
+        Find.TickManager.DoSingleTick();
+    }
+
     // Ticks the game a frame's worth at a time until the condition holds or the trade times out.
     internal IEnumerator TickUntil(Func<bool> condition)
     {
@@ -1130,7 +1143,7 @@ internal sealed class TradeScene : IDisposable
         {
             for (var i = 0; i < TicksPerFrame; i++)
             {
-                Find.TickManager.DoSingleTick();
+                DoTick();
             }
             ticked += TicksPerFrame;
             yield return NextFrame();
@@ -1142,7 +1155,7 @@ internal sealed class TradeScene : IDisposable
     {
         while (!condition() && ticked < TradeTimeoutTicks)
         {
-            Find.TickManager.DoSingleTick();
+            DoTick();
             ticked++;
             if (ticked % TicksPerFrame == 0)
             {
@@ -1318,6 +1331,8 @@ internal sealed class TradeScene : IDisposable
             }
         }
         PocketMapUtility.DestroyPocketMap(otherMap);
+        // Removing the colonists can queue an incident too.
+        Find.Storyteller.incidentQueue.Clear();
         // Destroying a shuttle or a pawn drops whatever it holds onto the map, so sweep until
         // nothing is left.
         var shuttleDef = TransportShipDefOf.Ship_Shuttle.shipThing;
