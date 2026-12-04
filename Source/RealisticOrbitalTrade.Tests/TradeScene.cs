@@ -73,6 +73,9 @@ internal sealed class TradeScene : IDisposable
     // The storyteller setting before the scene turned it off, put back in Dispose.
     private readonly bool storytellerWasEnabled;
 
+    // The random mental state setting before the scene turned it off, put back in Dispose.
+    private readonly bool randomMentalStatesWereEnabled;
+
     internal Map Map { get; }
     internal ThingDef SilverDef { get; } = RimWorld.ThingDefOf.Silver;
     internal TradeShip TradeShip { get; }
@@ -124,6 +127,9 @@ internal sealed class TradeScene : IDisposable
         // mid-test, so the storyteller stays off while a scene runs.
         storytellerWasEnabled = DebugSettings.enableStoryteller;
         DebugSettings.enableStoryteller = false;
+        // Colonists in a mental break or a social fight don't work and walk through forbidden doors.
+        randomMentalStatesWereEnabled = DebugSettings.enableRandomMentalStates;
+        DebugSettings.enableRandomMentalStates = false;
         Prefs.AutosaveIntervalDays = NoAutosaveIntervalDays;
         (settings ?? SettingsSnapshot.Defaults).Apply();
 
@@ -1242,6 +1248,7 @@ internal sealed class TradeScene : IDisposable
     public void Dispose()
     {
         DebugSettings.enableStoryteller = storytellerWasEnabled;
+        DebugSettings.enableRandomMentalStates = randomMentalStatesWereEnabled;
         if (!sceneRandSetAside)
         {
             Rand.StateCompressed = randStateOutsideScene;

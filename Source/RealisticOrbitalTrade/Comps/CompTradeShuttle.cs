@@ -417,6 +417,7 @@ internal class CompTradeShuttle : ThingComp
                 .Where(pawn =>
                     pawn.workSettings is { EverWork: true }
                     && !pawn.Downed
+                    && !pawn.InMentalState
                     && !pawn.WorkTypeIsDisabled(WorkTypeDefOf.Hauling)
                     && pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation)
                 ),

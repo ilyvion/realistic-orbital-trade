@@ -247,6 +247,34 @@ internal sealed class MissingCargoEndToEndTests
         }
     }
 
+    // Regression guard: a colonist in a mental state ignores forbidden doors, so goods behind one
+    // counted as within reach.
+    [Test]
+    public static void AColonistInAMentalStateDoesntMakeGoodsBehindAForbiddenDoorReachable()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.PlaceOnMap(steel, SteelToSell);
+        var stack = SteelOnMap(scene).Single();
+        scene.WallOff(stack, withForbiddenDoor: true);
+
+        var started = scene.Negotiator.mindState.mentalStateHandler.TryStartMentalState(
+            MentalStateDefOf.Wander_Psychotic,
+            forced: true,
+            forceWake: true
+        );
+
+        Expect.IsTrue(started, "The mental state didn't start");
+        Expect.IsTrue(
+            scene.Negotiator.CanReach(stack, PathEndMode.Touch, Danger.Deadly),
+            "A colonist in a mental state respects the forbidden door"
+        );
+        Expect.IsFalse(
+            CompTradeShuttle.ReachableByLoaders(scene.Map, null)(stack),
+            "A colonist who can't work counted as able to load"
+        );
+    }
+
     [Test]
     public static IEnumerator ShortagesAreStillReportedWithoutANegotiator()
     {
