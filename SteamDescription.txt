@@ -25,14 +25,14 @@ Mod compatibility is probably generally good, but there might be issues with mod
 [list]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3020706506]Dynamic Trade Interface[/url] — A compatibility layer has been added to make DTI's custom trade window work correctly with ROT.
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=1440321094]Auto Seller[/url] — A compatibility layer has been added to make Auto Seller's AI trader work correctly with ROT.
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3559292908]Bulk Load For Transporters[/url] and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3742459652]Hauler's Dream[/url] — Trade shuttles are only ever loaded by ROT's own hauling, so these mods' automatic loading leaves them alone and keeps working on every other transporter and shuttle. A few of these mods' own features, such as their right-click loading orders, can still load a trade shuttle, though.
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3400608063]Social Experience from Trade[/url] — A compatibility layer has been added to defer the social experience grant until ROT knows the trade actually delivered, instead of granting it the instant the trade dialog's 'Accept' succeeds.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3559292908]Bulk Load For Transporters[/url] and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3742459652]Hauler's Dream[/url] — Trade shuttles are only ever loaded by ROT's own hauling, so these mods' automatic loading leaves them alone and keeps working on every other transporter and shuttle. A few of their features, such as right-click loading orders, can still load one, though.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3400608063]Social Experience from Trade[/url] — A compatibility layer has been added to defer the social experience grant until ROT knows the trade actually delivered.
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3736861965]Find / Trade[/url] — A compatibility layer has been added so Find / Trade's automatic bartering with orbital traders goes through ROT's trade shuttles instead of trading instantly.
 [/list]
 
 [h2]Works with tweaks[/h2]
 [list]
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=2784149999]Call a trader[/url] — Reported to work by another player if the 'Absolute Cost Range' values (both numbers) in the mod settings are set to zero.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=2784149999]Call a trader[/url] — Reported to work by another player if both 'Absolute Cost Range' values in its settings are set to zero.
 [/list]
 
 [h2]Known incompatibilities[/h2]

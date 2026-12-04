@@ -1,3 +1,5 @@
+using Waylith.Injection;
+
 namespace RealisticOrbitalTrade;
 
 internal class TradeShipData : IExposable
@@ -54,22 +56,34 @@ internal class TradeShipData : IExposable
     }
 }
 
+// An injected field accessor's body never reads its receiver.
+#pragma warning disable CA1822 // Mark members as static
 internal static class TradeShipExtensions
 {
-    internal static void SetData(this TradeShip tradeShip, TradeShipData tradeShipData) =>
-        _tradeShipExtra.AddOrUpdate(tradeShip, tradeShipData);
+    extension(TradeShip tradeShip)
+    {
+        // No Initializer: on 1.7 it runs inside TradeShip's constructors, and a ship being loaded
+        // has no def yet, so CreateData's log message would throw.
+        [InjectedField]
+        private TradeShipData? Data
+        {
+            get => throw new InvalidOperationException("not injected");
+            set => throw new InvalidOperationException("not injected");
+        }
+    }
 
-    private static readonly WeakTable<TradeShip, TradeShipData> _tradeShipExtra = [];
+    internal static void SetData(this TradeShip tradeShip, TradeShipData tradeShipData) =>
+        tradeShip.Data = tradeShipData;
 
     public static TradeShipData GetData(this TradeShip tradeShip) =>
-        _tradeShipExtra.GetValue(
-            tradeShip,
-            (tradeShip) =>
-            {
-                RealisticOrbitalTradeMod.Instance.LogDevMessage(() =>
-                    $"Generating new TradeShipData value for {tradeShip} ({tradeShip.GetHashCode()} -- {tradeShip.GetUniqueLoadID()})"
-                );
-                return new(tradeShip, true);
-            }
+        tradeShip.Data ??= CreateData(tradeShip);
+
+    private static TradeShipData CreateData(TradeShip tradeShip)
+    {
+        RealisticOrbitalTradeMod.Instance.LogDevMessage(() =>
+            $"Generating new TradeShipData value for {tradeShip} ({tradeShip.GetHashCode()} -- {tradeShip.GetUniqueLoadID()})"
         );
+        return new(tradeShip, true);
+    }
 }
+#pragma warning restore CA1822 // Mark members as static

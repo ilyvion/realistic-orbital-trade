@@ -31,4 +31,46 @@ internal sealed class TradeShipDataTests
         Expect.ReferencesAreNotEqual(original, tradeShip.GetData());
         Expect.ReferencesAreEqual(replacement, tradeShip.GetData());
     }
+
+    [Test]
+    public static void GetDataReturnsTheSameInstancePerShip()
+    {
+        var tradeShip = NewTradeShip();
+        var otherTradeShip = NewTradeShip();
+
+        var data = tradeShip.GetData();
+        var otherData = otherTradeShip.GetData();
+
+        Expect.IsNotNull(data);
+        Expect.IsNotNull(otherData);
+        Expect.ReferencesAreNotEqual(data, otherData);
+        Expect.ReferencesAreEqual(data, tradeShip.GetData());
+        Expect.ReferencesAreEqual(otherData, otherTradeShip.GetData());
+    }
+
+    // Loading a save constructs a ship that has no def yet, so creating its data that early would
+    // throw while formatting the dev mode log message.
+    [Test]
+    public static void DataSurvivesSaveLoadInDevMode()
+    {
+        var devMode = Prefs.DevMode;
+        Prefs.DevMode = true;
+        try
+        {
+            var saved = NewTradeShip();
+            saved.GetData().ticksUntilCommsClosed = 1234;
+            saved.GetData().minimumTradeThreshold = 5678;
+            var loaded = new TradeShip();
+
+            ScribeRoundTrip.Run(saved, loaded);
+
+            Expect.ReferencesAreNotEqual(saved.GetData(), loaded.GetData());
+            Expect.AreEqual(1234, loaded.GetData().ticksUntilCommsClosed);
+            Expect.AreEqual(5678, loaded.GetData().minimumTradeThreshold);
+        }
+        finally
+        {
+            Prefs.DevMode = devMode;
+        }
+    }
 }

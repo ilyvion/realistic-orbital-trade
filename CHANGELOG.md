@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Dependencies
+
+- ilyvion's Laboratory: v0.29.0
+
+> [!IMPORTANT]  
+> This release requires an update to ilyvion's Laboratory!
+
 ### Added
 
 - A trade shuttle's inspect text and Contents tab now list each item that can't currently be loaded, how much of it, and why: forbidden, outside the home area, out of reach, shuttle out of reach, condition changed or not found.
