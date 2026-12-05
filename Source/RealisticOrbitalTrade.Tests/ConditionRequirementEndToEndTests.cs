@@ -196,4 +196,104 @@ internal sealed class ConditionRequirementEndToEndTests
 
         ExpectOnlyRequired(scene, intact);
     }
+
+    // Sells a pistol in full condition and one at half, then gives the one sold first or second
+    // the other's condition, so both share a row. Gives the one changed, then the other.
+    private static IEnumerator SellAndDriftIntoTheOther(
+        TradeScene scene,
+        bool driftTheFirstSold,
+        Action<Thing, Thing> done
+    )
+    {
+        yield return SellTwoConditions(scene, (_, _) => { });
+        var sold = scene.TradeAgreement!.thingsSoldToTrader.Select(s => s.thing).ToList();
+        Expect.AreEqual(2, sold.Count, "The pistols don't have a sale record each");
+        var drifted = driftTheFirstSold ? sold[0] : sold[1];
+        var intact = sold.Single(pistol => pistol != drifted);
+        drifted.HitPoints = intact.HitPoints;
+        done(drifted, intact);
+    }
+
+    private static IEnumerator RenegotiateOneOfARowWithAnItemThatDrifted(bool driftTheFirstSold)
+    {
+        using var scene = new TradeScene(Find.CurrentMap, traderKind: "Orbital_CombatSupplier");
+        Thing drifted = null!;
+        Thing intact = null!;
+        yield return SellAndDriftIntoTheOther(
+            scene,
+            driftTheFirstSold,
+            (changed, other) => (drifted, intact) = (changed, other)
+        );
+
+        scene.RenegotiateRowOf(intact, 1);
+
+        var agreement = scene.TradeAgreement!;
+        Expect.IsFalse(
+            agreement.thingsSoldToTrader.Any(sold => sold.thing == drifted),
+            "The item the shuttles won't take is still sold"
+        );
+        Expect.IsTrue(agreement.thingsSoldToTrader.Any(sold => sold.thing == intact));
+        ExpectOnlyRequired(scene, intact);
+    }
+
+    // Regression guard: an item damaged into another sold item's condition was taken to have been
+    // sold under that item's requirement, so renegotiating it away left the shuttle waiting for an
+    // item in its original condition.
+    [Test]
+    public static IEnumerator RenegotiatingAnItemThatDriftedIntoAnothersConditionTakesItsOwnOff() =>
+        RenegotiateOneOfARowWithAnItemThatDrifted(driftTheFirstSold: true);
+
+    // Regression guard: reducing a row took off whichever sold item came first, which could be the
+    // one the shuttles would still take, leaving the one they won't on the sale.
+    [Test]
+    public static IEnumerator ReducingARowTakesOffTheItemNoLongerInItsSoldConditionFirst() =>
+        RenegotiateOneOfARowWithAnItemThatDrifted(driftTheFirstSold: false);
+
+    // Regression guard: an item lost after drifting into another sold item's condition counted
+    // that item as covering it, so no loss was reported and the shuttle waited for it forever.
+    [Test]
+    public static IEnumerator LosingAnItemThatDriftedIntoAnothersConditionIsReported()
+    {
+        using var scene = new TradeScene(Find.CurrentMap, traderKind: "Orbital_CombatSupplier");
+        Thing drifted = null!;
+        Thing intact = null!;
+        yield return SellAndDriftIntoTheOther(
+            scene,
+            driftTheFirstSold: true,
+            (changed, other) => (drifted, intact) = (changed, other)
+        );
+
+        drifted.Destroy(DestroyMode.Vanish);
+
+        Expect.IsTrue(scene.TradeAgreement!.RenegotiationRequired, "The loss went unreported");
+        ExpectOnlyRequired(scene, intact);
+    }
+
+    // Regression guard: rebuilding required cargo, as when a sold item is found missing on load,
+    // required each item in its current condition, so one that had drifted counted as loadable.
+    [Test]
+    public static IEnumerator RebuildingRequiredCargoKeepsTheConditionsItemsWereSoldIn()
+    {
+        using var scene = new TradeScene(Find.CurrentMap, traderKind: "Orbital_CombatSupplier");
+        yield return SellAndDriftIntoTheOther(scene, driftTheFirstSold: true, (_, _) => { });
+        var before = RequiredConditions(scene);
+
+        Utils.RebuildRequiredCargo(scene.TradeAgreement!);
+
+        Expect.AreEqual(
+            before,
+            RequiredConditions(scene),
+            "Rebuilding changed which conditions are required"
+        );
+    }
+
+    // Each required condition as hit points times count, in hit point order.
+    private static string RequiredConditions(TradeScene scene) =>
+        string.Join(
+            ", ",
+            scene
+                .ToTraderShuttles.SelectMany(RequiredBy)
+                .OrderBy(item => item.hitPoints)
+                .Select(item => $"{item.hitPoints}x{item.count}")
+        );
 }

@@ -201,6 +201,10 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     public List<ThingCountClass> thingsSoldToTrader = [];
     public List<Pawn> pawnsSoldToTrader = [];
 
+    // The condition each sold item whose condition affects its price was sold in. Missing for
+    // items sold on saves without it, which are then judged by their current condition.
+    internal List<SoldCondition> soldConditions = [];
+
     // Things sold to the trader but not yet claimed by a hauling job, kept protected from other
     // colony jobs (eating, crafting, wearing, etc.) by Patch/Rimworld_ReservationManager.cs. An
     // entry's count shrinks (and is removed once it hits 0) the moment a hauling job actually
@@ -579,6 +583,14 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         Scribe_Values.Look(ref deliverItemsViaDropPod, "deliverItemsViaDropPod", false);
         Scribe_Collections.Look(ref thingsSoldToTrader, "thingsSoldToTrader", LookMode.Deep);
         Scribe_Collections.Look(ref pawnsSoldToTrader, "pawnsSoldToTrader", LookMode.Reference);
+        if (Scribe.mode == LoadSaveMode.Saving)
+        {
+            _ = soldConditions.RemoveAll(condition =>
+                !thingsSoldToTrader.Any(sold => sold.thing == condition.thing)
+            );
+        }
+        Scribe_Collections.Look(ref soldConditions, "soldConditions", LookMode.Deep);
+        soldConditions ??= [];
         Scribe_Collections.Look(ref reservedTraderThings, "reservedTraderThings", LookMode.Deep);
         reservedTraderThings ??= [];
         Scribe_Collections.Look(ref lostSoldItems, "lostSoldItems", LookMode.Deep);
@@ -727,6 +739,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         var lostAnything = thingsSoldToTrader.RemoveAll(t => t.thing == null) > 0;
         lostAnything |= pawnsSoldToTrader.RemoveAll(p => p == null) > 0;
         _ = reservedTraderThings.RemoveAll(t => t.thing == null);
+        _ = soldConditions.RemoveAll(condition => condition.thing == null);
         return lostAnything;
     }
 
@@ -810,6 +823,12 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     }
 
     internal void Notify_OwnThingDestroyed(Thing thing)
+    {
+        TakeDestroyedThingOffSale(thing);
+        ForgetSoldCondition(thing);
+    }
+
+    private void TakeDestroyedThingOffSale(Thing thing)
     {
         if (toTraderTransportShip == null || ToTraderShuttlesDeparted)
         {
@@ -906,17 +925,72 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     }
 
     /// <summary>
-    /// Whether <paramref name="thing"/> can have been sold under a required-cargo entry: one it
-    /// still matches, or any for its kind of item if its condition no longer matches one.
+    /// Whether <paramref name="thing"/> can have been sold under a required-cargo entry: one that
+    /// matches the condition it was sold in, else one it still matches, or else any for its kind of
+    /// item.
     /// </summary>
     private Func<ThingDefCountWithRequirements, bool> IsRequirementFor(Thing thing)
     {
-        var withinTolerance = ToTraderTradeShuttleComps.Any(comp =>
-            comp.requiredSpecificItems.Any(item => item.Matches(thing))
-        );
-        return withinTolerance
-            ? item => item.Matches(thing)
+        List<ThingDefCountWithRequirements> entries =
+        [
+            .. ToTraderTradeShuttleComps.SelectMany(comp => comp.requiredSpecificItems),
+        ];
+        var soldHitPoints = SoldHitPointsOf(thing);
+        return soldHitPoints.HasValue
+            && entries.Any(item => item.MatchesAtHitPoints(thing, soldHitPoints.Value))
+                ? item => item.MatchesAtHitPoints(thing, soldHitPoints.Value)
+            : entries.Any(item => item.Matches(thing)) ? item => item.Matches(thing)
             : item => item.MatchesIgnoringHitPoints(thing);
+    }
+
+    /// <summary>
+    /// Records the condition <paramref name="thing"/> is in as the one it's sold in, unless it
+    /// already has a sale record. Call it before adding the sale record.
+    /// </summary>
+    internal void RecordSoldCondition(Thing thing)
+    {
+        thing = MinifiedFormOf(thing);
+        if (
+            !thing.GetInnerIfMinified().def.healthAffectsPrice
+            || thingsSoldToTrader.Any(sold => sold.thing == thing)
+        )
+        {
+            return;
+        }
+
+        ForgetSoldCondition(thing);
+        soldConditions.Add(new(thing, thing.GetInnerIfMinified().HitPoints));
+    }
+
+    private void ForgetSoldCondition(Thing thing)
+    {
+        thing = MinifiedFormOf(thing);
+        _ = soldConditions.RemoveAll(condition => condition.thing == thing);
+    }
+
+    private int? SoldHitPointsOf(Thing thing)
+    {
+        thing = MinifiedFormOf(thing);
+        return soldConditions.FirstOrDefault(condition => condition.thing == thing)?.hitPoints;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="thing"/>'s condition has drifted beyond the tolerance from the
+    /// condition it was sold in, so that the shuttles won't take it.
+    /// </summary>
+    internal bool HasLeftSoldCondition(Thing thing)
+    {
+        if (SoldHitPointsOf(thing) is not { } soldHitPoints)
+        {
+            return false;
+        }
+        var inner = MinifiedFormOf(thing).GetInnerIfMinified();
+        return !ThingDefCountWithRequirements.HitPointsWithinTolerance(
+            inner.HitPoints,
+            soldHitPoints,
+            inner.MaxHitPoints,
+            Settings._hitPointsTolerancePercent
+        );
     }
 
     /// <summary>
@@ -1113,6 +1187,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
 
     private void AddSaleRecord(Thing thing, int count)
     {
+        RecordSoldCondition(thing);
         var existing = thingsSoldToTrader.FirstOrDefault(t => t.thing == thing);
         if (existing != null)
         {
@@ -2077,11 +2152,13 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                     continue;
                 }
 
+                var thing = thingsSoldToTrader[lineId].thing;
                 Utils.AddThingToLoadToShuttle(
-                    thingsSoldToTrader[lineId].thing,
+                    thing,
                     count,
                     compTradeShuttle,
-                    ship.ShuttleComp
+                    ship.ShuttleComp,
+                    SoldHitPointsOf(thing)
                 );
             }
         }
@@ -2109,7 +2186,8 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                 thingCount.thing,
                 shares[i],
                 ships[i].shipThing.TryGetComp<CompTradeShuttle>(),
-                ships[i].ShuttleComp
+                ships[i].ShuttleComp,
+                SoldHitPointsOf(thingCount.thing)
             );
         }
     }
@@ -2487,15 +2565,21 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
 
     /// <summary>
     /// Picks which <paramref name="candidates"/> entry <see cref="ApplyRenegotiation"/> should trim
-    /// first when a sold amount is reduced - whichever isn't loaded yet
+    /// first when a sold amount is reduced: one the shuttles won't take
+    /// (<paramref name="cannotBeLoaded"/>), then one that isn't loaded yet
     /// (<paramref name="isLoaded"/> false), so an already-loaded stack is left alone and a stack
     /// still sitting on the map (no longer needed) gets dropped instead. Falls back to whatever's
     /// first among equally-loaded/unloaded candidates otherwise.
     /// </summary>
     internal static ThingCountClass? PreferUnloadedThingCount(
         IEnumerable<ThingCountClass> candidates,
-        Func<Thing, bool> isLoaded
-    ) => candidates.OrderBy(t => isLoaded(t.thing) ? 1 : 0).FirstOrDefault();
+        Func<Thing, bool> isLoaded,
+        Func<Thing, bool>? cannotBeLoaded = null
+    ) =>
+        candidates
+            .OrderBy(t => cannotBeLoaded?.Invoke(t.thing) == true ? 0 : 1)
+            .ThenBy(t => isLoaded(t.thing) ? 1 : 0)
+            .FirstOrDefault();
 
     /// <summary>
     /// Applies <see cref="ComputeRenegotiationChanges"/>'s delta between the deal as originally
@@ -2614,17 +2698,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                                     }
                                     return;
                                 }
-                                var alreadySold = thingsSoldToTrader.FirstOrDefault(t =>
-                                    t.thing == toGive
-                                );
-                                if (alreadySold != null)
-                                {
-                                    alreadySold.Count += countToGive;
-                                }
-                                else
-                                {
-                                    thingsSoldToTrader.Add(new(toGive, countToGive));
-                                }
+                                AddSaleRecord(toGive, countToGive);
                                 AddReservation(toGive, countToGive);
                                 AddRequiredCargoToShuttles(new(toGive, countToGive));
                             }
@@ -2678,7 +2752,8 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                                     thing =>
                                         ToTraderTransportShips.Any(ship =>
                                             ship.TransporterComp.innerContainer.Contains(thing)
-                                        )
+                                        ),
+                                    HasLeftSoldCondition
                                 );
                                 if (thingCount == null)
                                 {
@@ -2715,6 +2790,14 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                                 var left = count;
                                 _ = ReduceRequiredCargo(thing, ref left);
                                 leftToTakeOff += left;
+                            }
+                            foreach (
+                                var (thing, _) in takenOffSale.Where(t =>
+                                    !thingsSoldToTrader.Any(sold => sold.thing == t.thing)
+                                )
+                            )
+                            {
+                                ForgetSoldCondition(thing);
                             }
                             if (leftToTakeOff > 0)
                             {

@@ -81,6 +81,21 @@ internal sealed class PreferUnloadedThingCountTests
     }
 
     [Test]
+    public static void PrefersAStackTheShuttlesWontTakeOverAnUnloadedOne()
+    {
+        var unloadable = NewThingCount(NewThing(), 1);
+        var unloaded = NewThingCount(NewThing(), 1);
+
+        var result = TradeAgreement.PreferUnloadedThingCount(
+            [unloaded, unloadable],
+            _ => false,
+            t => t == unloadable.thing
+        );
+
+        Expect.IsTrue(ReferenceEquals(result, unloadable));
+    }
+
+    [Test]
     public static void ReturnsNullForNoCandidates()
     {
         var result = TradeAgreement.PreferUnloadedThingCount([], _ => false);

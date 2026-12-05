@@ -972,11 +972,17 @@ internal class ThingDefCountWithRequirements : IExposable
     }
 
     internal bool Matches(Thing thing) =>
+        MatchesAtHitPoints(thing, (isInnerThing ? thing.GetInnerIfMinified() : thing).HitPoints);
+
+    /// <summary>
+    /// Whether <paramref name="thing"/> would match if it had <paramref name="thingHitPoints"/>.
+    /// </summary>
+    internal bool MatchesAtHitPoints(Thing thing, int thingHitPoints) =>
         MatchesIgnoringHitPoints(thing)
         && (
             !healthAffectsPrice
             || HitPointsWithinTolerance(
-                (isInnerThing ? thing.GetInnerIfMinified() : thing).HitPoints,
+                thingHitPoints,
                 hitPoints,
                 maxHitPoints,
                 Settings._hitPointsTolerancePercent

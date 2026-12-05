@@ -265,9 +265,14 @@ internal static class Utils
     /// <summary>
     /// The required-cargo entry <paramref name="count"/> units of <paramref name="thing"/> are
     /// loaded under, or <see langword="null"/> if it's required by def alone (see
-    /// <see cref="CompShuttle.requiredItems"/>).
+    /// <see cref="CompShuttle.requiredItems"/>). <paramref name="hitPoints"/> stands in for the
+    /// thing's current hit points if given.
     /// </summary>
-    internal static ThingDefCountWithRequirements? RequirementFor(Thing thing, int count)
+    internal static ThingDefCountWithRequirements? RequirementFor(
+        Thing thing,
+        int count,
+        int? hitPoints = null
+    )
     {
         if (
             !thing.HasRequirements(
@@ -288,7 +293,7 @@ internal static class Utils
             isInnerThing = hasInnerThing,
             count = count,
             healthAffectsPrice = healthAffectsPrice,
-            hitPoints = inner.HitPoints,
+            hitPoints = hitPoints ?? inner.HitPoints,
             maxHitPoints = inner.MaxHitPoints,
             hasQuality = qualityCategory.HasValue,
             quality = qualityCategory ?? QualityCategory.Normal,
@@ -300,10 +305,11 @@ internal static class Utils
         Thing thing,
         int count,
         CompTradeShuttle compTradeShuttle,
-        CompShuttle compShuttle
+        CompShuttle compShuttle,
+        int? hitPoints = null
     )
     {
-        if (RequirementFor(thing, count) is { } requirement)
+        if (RequirementFor(thing, count, hitPoints) is { } requirement)
         {
             // A requiredThing-tracked entry (genepack/xenogerm) needs its own row per exact
             // instance - Matches() keys those off reference identity, so merging would collapse

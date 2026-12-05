@@ -80,6 +80,7 @@ internal static class Rimworld_TradeShip_GiveSoldThingToTrader
         }
         else
         {
+            tradeAgreement.RecordSoldCondition(toGive);
             tradeAgreement.thingsSoldToTrader.Add(new(toGive, countToGive));
             tradeAgreement.AddReservation(toGive, countToGive);
         }
