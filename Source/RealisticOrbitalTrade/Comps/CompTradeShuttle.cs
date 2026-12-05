@@ -870,7 +870,9 @@ internal class CompTradeShuttle : ThingComp
     {
         ArgumentNullException.ThrowIfNull(selPawn);
 
-        if (cancelled)
+        // Renegotiating and buying more time are about the goods being loaded for the trader;
+        // amends and to-player shuttles have no trade agreement to act on.
+        if (cancelled || !isToTrader)
         {
             yield break;
         }

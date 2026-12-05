@@ -38,7 +38,7 @@ internal sealed class MissingTradeAgreementLoggingTests
     [ErrorsAllowed("tradeAgreement is null in CompTradeShuttle")]
     public static void ReopeningAShuttlesMenuReportsTheMissingAgreementOnce()
     {
-        var shuttle = new CompTradeShuttle();
+        var shuttle = new CompTradeShuttle { isToTrader = true };
 
         Expect.AreEqual(1, CountErrorsWhileOpeningMenus(shuttle, shuttle, shuttle));
     }
@@ -48,8 +48,26 @@ internal sealed class MissingTradeAgreementLoggingTests
     public static void EachShuttleMissingItsAgreementIsReported() =>
         Expect.AreEqual(
             2,
-            CountErrorsWhileOpeningMenus(new CompTradeShuttle(), new CompTradeShuttle())
+            CountErrorsWhileOpeningMenus(
+                new CompTradeShuttle { isToTrader = true },
+                new CompTradeShuttle { isToTrader = true }
+            )
         );
+
+    // Amends and to-player shuttles never have a trade agreement.
+    [Test]
+    public static void AShuttleNotBoundForTheTraderOffersNoOptionsAndLogsNothing()
+    {
+        var shuttle = new CompTradeShuttle();
+
+        var log = LogCapture.Run(
+            logVerbose: false,
+            devMode: false,
+            () => Expect.IsFalse(shuttle.CompFloatMenuOptions(new Pawn()).Any())
+        );
+
+        Expect.IsFalse(log.Any());
+    }
 
     private static int CountErrorsWhileCheckingAutoload(params CompTradeShuttle[] shuttles)
     {
