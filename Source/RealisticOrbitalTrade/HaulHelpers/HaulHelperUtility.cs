@@ -8,7 +8,9 @@ namespace RealisticOrbitalTrade.HaulHelpers;
 internal static class HaulHelperUtility
 {
     private const int GenerationAttempts = 10;
-    private const int SpawnRadius = 4;
+
+    /// <summary>Ticks between haul helpers leaving the shuttle, as vanilla shuttles unload.</summary>
+    internal const int LetOutInterval = 60;
 
     internal static bool IsHaulHelper(Pawn? pawn) =>
         pawn?.Faction?.def == HaulHelperDefOf.ROT_OrbitalTradersGuild;
@@ -47,10 +49,10 @@ internal static class HaulHelperUtility
     }
 
     /// <summary>
-    /// Brings <paramref name="tradeAgreement"/>'s haul helpers down next to
-    /// <paramref name="shuttle"/> and sets them to work loading the trade's shuttles.
+    /// Puts <paramref name="tradeAgreement"/>'s haul helpers aboard <paramref name="shuttle"/>,
+    /// which lets them out one at a time (see <see cref="LetOutNext"/>).
     /// </summary>
-    internal static void Deploy(TradeAgreement tradeAgreement, Thing shuttle)
+    internal static void Deploy(TradeAgreement tradeAgreement, CompTradeShuttle shuttle)
     {
         tradeAgreement.haulHelpersDeployed = true;
         if (tradeAgreement.haulHelperCount <= 0)
@@ -58,39 +60,108 @@ internal static class HaulHelperUtility
             return;
         }
 
-        var map = shuttle.Map;
         var faction = CreateFaction();
-        List<Pawn> pawns = [];
         for (var i = 0; i < tradeAgreement.haulHelperCount; i++)
         {
             var pawn = GenerateHaulHelper(faction);
-            if (
-                !CellFinder.TryFindRandomCellNear(
-                    shuttle.Position,
-                    map,
-                    SpawnRadius,
-                    cell => cell.Standable(map) && !cell.Fogged(map),
-                    out var cell
-                )
-            )
-            {
-                cell = shuttle.Position;
-            }
-            _ = GenSpawn.Spawn(pawn, cell, map);
-            pawns.Add(pawn);
+            shuttle.haulHelpersAboard.Add(pawn);
+            tradeAgreement.haulHelpers.Add(pawn);
+        }
+    }
+
+    /// <summary>
+    /// Lets the next haul helper aboard <paramref name="shuttle"/> out of its door and sets it to
+    /// work, announcing them once the last is out, or discards those still aboard once the trade
+    /// no longer needs them.
+    /// </summary>
+    internal static void LetOutNext(CompTradeShuttle shuttle)
+    {
+        var tradeAgreement = shuttle.tradeAgreement;
+        var ship = tradeAgreement?.toTraderTransportShip;
+        if (
+            tradeAgreement == null
+            || ship?.shipThing != shuttle.parent
+            || shuttle.cancelled
+            || LordJob_HaulHelpers.IsTradeOver(tradeAgreement)
+        )
+        {
+            DiscardAboard(shuttle);
+            return;
         }
 
-        tradeAgreement.haulHelpers.AddRange(pawns);
-        // The lord owns its job.
-#pragma warning disable CA2000
-        _ = LordMaker.MakeNewLord(faction, new LordJob_HaulHelpers(tradeAgreement), map, pawns);
-#pragma warning restore CA2000
+        var pawn = shuttle.haulHelpersAboard[0];
+        var container = ship.TransporterComp.innerContainer;
+        if (!container.TryAdd(pawn))
+        {
+            return;
+        }
+        var map = ship.shipThing.Map;
+#if v1_6_OR_GREATER
+        ShipJob_Unload.UnloadThingFromShuttle(ship, pawn);
+#else
+        if (
+            container.TryDrop(
+                pawn,
+                ship.shipThing.Position + ShipJob_Unload.DropoffSpotOffset,
+                map,
+                ThingPlaceMode.Near,
+                out _,
+                null,
+                cell => !cell.Fogged(map)
+            )
+        )
+        {
+            ship.TransporterComp.Notify_ThingRemoved(pawn);
+        }
+#endif
+        if (!pawn.Spawned)
+        {
+            // No free cell by the door; the haul helper tries again next time.
+            _ = container.Remove(pawn);
+            return;
+        }
+        shuttle.haulHelpersAboard.RemoveAt(0);
 
-        Messages.Message(
-            "RealisticOrbitalTrade.HaulHelpersArrived".Translate(pawns.Count),
-            new LookTargets(pawns),
-            MessageTypeDefOf.PositiveEvent
+        var lord = map.lordManager.lords.FirstOrDefault(candidate =>
+            candidate.LordJob is LordJob_HaulHelpers job && job.tradeAgreement == tradeAgreement
         );
+        if (lord == null)
+        {
+            // The lord owns its job.
+#pragma warning disable CA2000
+            _ = LordMaker.MakeNewLord(
+                pawn.Faction,
+                new LordJob_HaulHelpers(tradeAgreement),
+                map,
+                [pawn]
+            );
+#pragma warning restore CA2000
+        }
+        else
+        {
+            lord.AddPawn(pawn);
+        }
+
+        if (shuttle.haulHelpersAboard.Count == 0)
+        {
+            List<Pawn> arrived = [.. tradeAgreement.haulHelpers.Where(helper => helper.Spawned)];
+            Messages.Message(
+                "RealisticOrbitalTrade.HaulHelpersArrived".Translate(arrived.Count),
+                new LookTargets(arrived),
+                MessageTypeDefOf.PositiveEvent
+            );
+        }
+    }
+
+    /// <summary>Discards the haul helpers still aboard <paramref name="shuttle"/>.</summary>
+    internal static void DiscardAboard(CompTradeShuttle shuttle)
+    {
+        foreach (var pawn in shuttle.haulHelpersAboard)
+        {
+            _ = shuttle.tradeAgreement?.haulHelpers.Remove(pawn);
+            Find.WorldPawns.PassToWorld(pawn, PawnDiscardDecideMode.Discard);
+        }
+        shuttle.haulHelpersAboard.Clear();
     }
 
     private static Faction CreateFaction()

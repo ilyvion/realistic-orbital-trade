@@ -20,11 +20,13 @@ internal class LordJob_HaulHelpers : LordJob
         this.tradeAgreement = tradeAgreement;
     }
 
+    internal bool TradeOver => IsTradeOver(tradeAgreement);
+
     /// <summary>
-    /// Whether the trade has ended, or every one of its to-trader shuttles has left or been
-    /// cancelled.
+    /// Whether <paramref name="tradeAgreement"/> has ended, or every one of its to-trader shuttles
+    /// has left or been cancelled.
     /// </summary>
-    internal bool TradeOver =>
+    internal static bool IsTradeOver(TradeAgreement? tradeAgreement) =>
         tradeAgreement == null
         || !RealisticOrbitalTradeGameComponent.Current.ActiveTradeAgreements.Contains(
             tradeAgreement

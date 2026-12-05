@@ -35,6 +35,10 @@ internal class CompTradeShuttle : ThingComp
     internal TradeAgreement? tradeAgreement;
     internal List<ThingDefCountWithRequirements> requiredSpecificItems = [];
 
+    /// <summary>Haul helpers that came down in this shuttle and haven't left it yet.</summary>
+    internal List<Pawn> haulHelpersAboard = [];
+    private int ticksUntilNextHaulHelper;
+
     // What this shuttle is still owed that colonists can't currently haul, item by item. Recomputed
     // each time CheckAutoload runs (whenever loading is actively in progress), rather than tracked
     // as saved state - a stale value left over from before a save/load is corrected within a few
@@ -98,6 +102,21 @@ internal class CompTradeShuttle : ThingComp
     public override void CompTick()
     {
         base.CompTick();
+        if (
+            isToTrader
+            && parent.Spawned
+            && !cancelled
+            && tradeAgreement is { haulHelpersDeployed: false }
+            && tradeAgreement.toTraderTransportShip?.shipThing == parent
+        )
+        {
+            HaulHelpers.HaulHelperUtility.Deploy(tradeAgreement, this);
+        }
+        if (haulHelpersAboard.Count > 0 && parent.Spawned && --ticksUntilNextHaulHelper <= 0)
+        {
+            ticksUntilNextHaulHelper = HaulHelpers.HaulHelperUtility.LetOutInterval;
+            HaulHelpers.HaulHelperUtility.LetOutNext(this);
+        }
         if (IsAmendsShuttle && parent.Spawned && parent.IsHashIntervalTick(120))
         {
             ReleaseUnavailableRequiredPawns(Shuttle.requiredPawns, Transporter.innerContainer);
@@ -113,18 +132,22 @@ internal class CompTradeShuttle : ThingComp
                 return;
             }
 
-            if (
-                tradeAgreement is { haulHelpersDeployed: false }
-                && tradeAgreement.toTraderTransportShip?.shipThing == parent
-            )
-            {
-                HaulHelpers.HaulHelperUtility.Deploy(tradeAgreement, parent);
-            }
-
             NotifyIfNegotiatorUnavailable();
 
             StartAutoloading();
         }
+    }
+
+#if v1_6_OR_GREATER
+    public override void PostDeSpawn(Map map, DestroyMode mode = DestroyMode.Vanish)
+    {
+        base.PostDeSpawn(map, mode);
+#else
+    public override void PostDeSpawn(Map map)
+    {
+        base.PostDeSpawn(map);
+#endif
+        HaulHelpers.HaulHelperUtility.DiscardAboard(this);
     }
 
     private void StartAutoloading()
@@ -407,6 +430,12 @@ internal class CompTradeShuttle : ThingComp
         Scribe_References.Look(ref tradeAgreement, "tradeAgreement");
         Scribe_Collections.Look(ref requiredSpecificItems, "requiredSpecificItems", LookMode.Deep);
         Scribe_Values.Look(ref timesBoughtMoreTime, "timesBoughtMoreTime");
+        Scribe_Collections.Look(ref haulHelpersAboard, "haulHelpersAboard", LookMode.Deep);
+        Scribe_Values.Look(ref ticksUntilNextHaulHelper, "ticksUntilNextHaulHelper");
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+        {
+            haulHelpersAboard ??= [];
+        }
     }
 
     internal bool IsRequired(Thing thing)

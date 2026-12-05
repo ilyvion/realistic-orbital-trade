@@ -703,8 +703,14 @@ internal sealed class TradeScene : IDisposable
 
     // Sells as SellAndWaitForCompletion does, but stops once every shuttle for the trader has
     // landed, so a test can interfere with the trade while it is under way. Hires this many haul
-    // helpers with the sale, paid for out of it.
-    internal IEnumerator SellAndWaitForLanding(ThingDef def, int count, int haulHelpers = 0)
+    // helpers with the sale, paid for out of it. With tickSingly, it stops on the tick the last
+    // shuttle lands.
+    internal IEnumerator SellAndWaitForLanding(
+        ThingDef def,
+        int count,
+        int haulHelpers = 0,
+        bool tickSingly = false
+    )
     {
         var sale = new Sale(def, count, HeldByTrader(def), CountOnMap(def), CountOnMap(SilverDef));
         CurrentSale = sale;
@@ -715,7 +721,7 @@ internal sealed class TradeScene : IDisposable
             yield break;
         }
 
-        yield return WaitForShuttleQuest(sale);
+        yield return WaitForShuttleQuest(sale, tickSingly);
     }
 
     // Sells everything the colony has of this def, across however many rows it's offered in, and
@@ -806,14 +812,16 @@ internal sealed class TradeScene : IDisposable
 
     // Records the shuttle quest accepting the trade generated, then ticks until every shuttle for
     // the trader has landed. Quests of earlier sales in the scene that have ended are skipped.
-    private IEnumerator WaitForShuttleQuest(Sale sale)
+    private IEnumerator WaitForShuttleQuest(Sale sale, bool tickSingly = false)
     {
         if (!RecordShuttleQuest(sale))
         {
             yield break;
         }
 
-        yield return TickUntil(() => AllToTraderShuttlesHaveLanded);
+        yield return tickSingly
+            ? TickSinglyUntil(() => AllToTraderShuttlesHaveLanded)
+            : TickUntil(() => AllToTraderShuttlesHaveLanded);
         Expect.IsTrue(AllToTraderShuttlesHaveLanded, "Trade shuttles never all landed");
     }
 
