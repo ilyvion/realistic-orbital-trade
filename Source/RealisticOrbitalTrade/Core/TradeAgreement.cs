@@ -3082,11 +3082,13 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
 
         internal static LostTradeItemRecord ForThing(Thing thing, int count)
         {
-            var hasQuality = QualityUtility.TryGetQuality(thing, out var quality);
+            // Thing.Destroy's postfix runs before MinifiedThing.Destroy destroys the inner thing.
+            var item = thing.GetInnerIfMinified() ?? thing;
+            var hasQuality = QualityUtility.TryGetQuality(item, out var quality);
             return new()
             {
-                def = thing.def,
-                stuffDef = thing.Stuff,
+                def = item.def,
+                stuffDef = item.Stuff,
                 hasQuality = hasQuality,
                 quality = quality,
                 count = count,

@@ -223,6 +223,45 @@ internal sealed class MinifiedTradeRowsTests
     }
 
     [Test]
+    public static void LostMinifiedThingsOfDifferentStuffStaySeparate()
+    {
+        var steelPot = NewPot();
+        var woodPot = ThingMaker.MakeThing(PlantPot, RimWorld.ThingDefOf.WoodLog).MakeMinified();
+        List<TradeAgreement.LostTradeItemRecord> records =
+        [
+            TradeAgreement.LostTradeItemRecord.ForThing(steelPot, 1),
+        ];
+
+        TradeAgreement.LostTradeItemRecord.AddOrMerge(
+            records,
+            TradeAgreement.LostTradeItemRecord.ForThing(woodPot, 1)
+        );
+
+        Expect.AreEqual(2, records.Count, "Different packed furniture merged into one entry");
+    }
+
+    [Test]
+    public static IEnumerator ADestroyedSoldMinifiedThingIsRecordedAsTheFurnitureInside()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        _ = PlacePot(scene);
+        scene.StopColonistsHauling();
+
+        yield return scene.SellAndWaitForLanding(PlantPot, 1);
+        var agreement = scene.TradeAgreement!;
+        agreement.thingsSoldToTrader[0].thing.Destroy();
+
+        Expect.AreEqual(1, agreement.lostSoldItems.Count);
+        var lost = agreement.lostSoldItems[0];
+        Expect.IsTrue(lost.def == PlantPot, $"Recorded as {lost.def?.defName}");
+        Expect.IsTrue(lost.stuffDef == RimWorld.ThingDefOf.Steel, $"Stuff {lost.stuffDef}");
+        Expect.IsTrue(
+            lost.Label.Contains(PlantPot.label, StringComparison.Ordinal),
+            $"The loss reads '{lost.Label}' instead of naming the furniture"
+        );
+    }
+
+    [Test]
     public static IEnumerator ADepartingTraderKeepsAMinifiedThingAboard()
     {
         using var scene = new TradeScene(Find.CurrentMap);
