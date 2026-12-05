@@ -513,7 +513,7 @@ internal sealed class TradeScene : IDisposable
         var blockers = ring
             .Cells.SelectMany(cell => cell.GetThingList(Map))
             .Where(thing => thing != shuttle && IsInTheWayOfARoom(thing))
-            .Select(thing => $"{thing} at {thing.Position}")
+            .Select(thing => $"{thing} at {thing.Position}{DescribeDeath(thing)}")
             .ToList();
         Expect.IsEmpty(
             blockers,
@@ -557,6 +557,25 @@ internal sealed class TradeScene : IDisposable
         MoveColonist(occupant, freeCells[0]);
         stack.DeSpawn();
         _ = GenSpawn.Spawn(stack, freeCells[1], Map);
+    }
+
+    // Who a corpse was, whether the scene spawned them, and the injuries and their sources they died
+    // with, for a test failure message.
+    private string DescribeDeath(Thing thing)
+    {
+        if (thing is not Corpse { InnerPawn: { } pawn })
+        {
+            return "";
+        }
+
+        var hediffs = pawn.health.hediffSet.hediffs.Select(hediff =>
+            hediff.sourceDef != null
+                ? $"{hediff.def.defName} from {hediff.sourceDef.defName}"
+                : hediff.def.defName
+        );
+        return $" (corpse of {pawn.LabelShort}, {pawn.kindDef.defName}, "
+            + $"{(spawned.Contains(pawn) ? "a scene colonist" : "not spawned by the scene")}, "
+            + $"faction {pawn.Faction?.Name ?? "none"}, hediffs: {string.Join("; ", hediffs)})";
     }
 
     // Where WallOff puts the door in the ring around this stack.
