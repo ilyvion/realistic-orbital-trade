@@ -240,6 +240,41 @@ internal sealed class HaulHelperEndToEndTests
     public static IEnumerator LoadingAnArrestedHaulHelperOntoTheAmendsShuttleReportsNothing()
     {
         using var scene = new TradeScene(Find.CurrentMap);
+        Pawn? arrested = null;
+        Thing? shuttle = null;
+        yield return ArrestAndWaitForAmendsShuttle(
+            scene,
+            (pawn, landed) => (arrested, shuttle) = (pawn, landed)
+        );
+        if (arrested == null || shuttle == null)
+        {
+            yield break;
+        }
+
+        var transporter = shuttle.TryGetComp<CompTransporter>();
+        _ = TransporterUtility.InitiateLoading(Gen.YieldSingle(transporter));
+        var prisonerRow = new TransferableOneWay();
+        prisonerRow.things.Add(arrested);
+        transporter.AddToTheToLoadList(prisonerRow, 1);
+
+        Expect.IsTrue(
+            transporter.AnyPawnCanLoadAnythingNow,
+            "Colonists can't load the prisoner onto the amends shuttle"
+        );
+        yield return scene.TickFor(240);
+        Expect.IsFalse(
+            transporter.AnyInGroupNotifiedCantLoadMore,
+            "The prisoner was reported as unavailable to load"
+        );
+        arrested.Destroy();
+    }
+
+    // Hires haul helpers, arrests one, offers amends and waits for the amends shuttle to land.
+    internal static IEnumerator ArrestAndWaitForAmendsShuttle(
+        TradeScene scene,
+        Action<Pawn, Thing> landed
+    )
+    {
         scene.PlaceOnMap(Steel, SteelToSell);
         scene.StopColonistsHauling();
 
@@ -258,26 +293,11 @@ internal sealed class HaulHelperEndToEndTests
         Expect.IsNotNull(shuttle, "The amends quest has no shuttle");
         if (shuttle == null)
         {
+            arrested.Destroy();
             yield break;
         }
         yield return scene.TickUntil(() => shuttle.Spawned);
-
-        var transporter = shuttle.TryGetComp<CompTransporter>();
-        _ = TransporterUtility.InitiateLoading(Gen.YieldSingle(transporter));
-        var prisonerRow = new TransferableOneWay();
-        prisonerRow.things.Add(arrested);
-        transporter.AddToTheToLoadList(prisonerRow, 1);
-
-        Expect.IsTrue(
-            transporter.AnyPawnCanLoadAnythingNow,
-            "Colonists can't load the prisoner onto the amends shuttle"
-        );
-        yield return scene.TickFor(240);
-        Expect.IsFalse(
-            transporter.AnyInGroupNotifiedCantLoadMore,
-            "The prisoner was reported as unavailable to load"
-        );
-        arrested.Destroy();
+        landed(arrested, shuttle);
     }
 
     // Opens the amends offer, checks it asks for the prisoner back, and accepts it. Returns the

@@ -26,12 +26,21 @@ internal sealed class RequiredItemShortfall(
     internal static string ReasonLabelKey(RequiredItemShortfallReason reason) =>
         $"RealisticOrbitalTrade.RequiredItemShortfall{reason}";
 
-    internal static string ReasonTooltipKey(RequiredItemShortfallReason reason) =>
-        $"RealisticOrbitalTrade.RequiredItemShortfall{reason}Tooltip";
+    internal static string ReasonTooltipKey(
+        RequiredItemShortfallReason reason,
+        bool forAmends = false
+    ) =>
+        forAmends
+            ? $"RealisticOrbitalTrade.AmendsRequiredItemShortfall{reason}Tooltip"
+            : $"RealisticOrbitalTrade.RequiredItemShortfall{reason}Tooltip";
 
     internal string Label => $"{Item.Label} ({ReasonLabelKey(Reason).Translate()})";
 
     internal string Tooltip => ReasonTooltipKey(Reason).Translate(Item.Label);
+
+    /// <summary>The tooltip for this shortfall on an amends shuttle.</summary>
+    internal string AmendsTooltip =>
+        ReasonTooltipKey(Reason, forAmends: true).Translate(Item.Label);
 
     /// <summary>
     /// Whether <paramref name="thing"/> is an item this shortfall is about: stock no other

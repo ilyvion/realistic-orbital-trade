@@ -549,6 +549,9 @@ internal sealed class ComputeShortfallsTests
         {
             Expect.IsTrue(RequiredItemShortfall.ReasonLabelKey(reason).CanTranslate());
             Expect.IsTrue(RequiredItemShortfall.ReasonTooltipKey(reason).CanTranslate());
+            Expect.IsTrue(
+                RequiredItemShortfall.ReasonTooltipKey(reason, forAmends: true).CanTranslate()
+            );
         }
     }
 }

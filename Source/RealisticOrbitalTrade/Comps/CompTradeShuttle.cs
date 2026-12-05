@@ -92,16 +92,19 @@ internal class CompTradeShuttle : ThingComp
         }
     }
 
+    internal bool IsAmendsShuttle =>
+        parent?.def == ThingDefOf.ROT_ExplosiveRiggedAmendmentTradeShuttle;
+
     public override void CompTick()
     {
         base.CompTick();
-        if (
-            parent.def == ThingDefOf.ROT_ExplosiveRiggedAmendmentTradeShuttle
-            && parent.Spawned
-            && parent.IsHashIntervalTick(120)
-        )
+        if (IsAmendsShuttle && parent.Spawned && parent.IsHashIntervalTick(120))
         {
             ReleaseUnavailableRequiredPawns(Shuttle.requiredPawns, Transporter.innerContainer);
+            if (!cancelled)
+            {
+                StartAutoloading();
+            }
         }
         if (isToTrader && parent.IsHashIntervalTick(120))
         {
@@ -120,11 +123,16 @@ internal class CompTradeShuttle : ThingComp
 
             NotifyIfNegotiatorUnavailable();
 
-            ShuttleAutoLoad = true;
-            if (!Transporter.LoadingInProgressOrReadyToLaunch)
-            {
-                _ = TransporterUtility.InitiateLoading(Gen.YieldSingle(Transporter));
-            }
+            StartAutoloading();
+        }
+    }
+
+    private void StartAutoloading()
+    {
+        ShuttleAutoLoad = true;
+        if (!Transporter.LoadingInProgressOrReadyToLaunch)
+        {
+            _ = TransporterUtility.InitiateLoading(Gen.YieldSingle(Transporter));
         }
     }
 
@@ -216,6 +224,11 @@ internal class CompTradeShuttle : ThingComp
 
     private static readonly List<string> tmpRequiredLabels = [];
 
+    internal string ShortfallInspectKey(string shortfall) =>
+        IsAmendsShuttle
+            ? $"RealisticOrbitalTrade.AmendsRequiredItems{shortfall}InspectString"
+            : $"RealisticOrbitalTrade.RequiredItems{shortfall}InspectString";
+
     public override string? CompInspectStringExtra()
     {
         if (cancelled)
@@ -249,45 +262,35 @@ internal class CompTradeShuttle : ThingComp
 #if v1_6_OR_GREATER
             _ =
 #endif
-            stringBuilder.AppendInNewLine(
-                "RealisticOrbitalTrade.RequiredItemsForbiddenInspectString".Translate()
-            );
+            stringBuilder.AppendInNewLine(ShortfallInspectKey("Forbidden").Translate());
         }
         else if (HasShortfall(RequiredItemShortfallReason.OutsideHome))
         {
 #if v1_6_OR_GREATER
             _ =
 #endif
-            stringBuilder.AppendInNewLine(
-                "RealisticOrbitalTrade.RequiredItemsOutsideHomeInspectString".Translate()
-            );
+            stringBuilder.AppendInNewLine(ShortfallInspectKey("OutsideHome").Translate());
         }
         else if (HasShortfall(RequiredItemShortfallReason.ShuttleOutOfReach))
         {
 #if v1_6_OR_GREATER
             _ =
 #endif
-            stringBuilder.AppendInNewLine(
-                "RealisticOrbitalTrade.RequiredItemsShuttleOutOfReachInspectString".Translate()
-            );
+            stringBuilder.AppendInNewLine(ShortfallInspectKey("ShuttleOutOfReach").Translate());
         }
         else if (HasShortfall(RequiredItemShortfallReason.OutOfReach))
         {
 #if v1_6_OR_GREATER
             _ =
 #endif
-            stringBuilder.AppendInNewLine(
-                "RealisticOrbitalTrade.RequiredItemsOutOfReachInspectString".Translate()
-            );
+            stringBuilder.AppendInNewLine(ShortfallInspectKey("OutOfReach").Translate());
         }
         else if (requiredItemShortfalls.Count > 0)
         {
 #if v1_6_OR_GREATER
             _ =
 #endif
-            stringBuilder.AppendInNewLine(
-                "RealisticOrbitalTrade.RequiredItemsMissingInspectString".Translate()
-            );
+            stringBuilder.AppendInNewLine(ShortfallInspectKey("Missing").Translate());
         }
 
         var missingLabels = (tradeAgreement?.lostSoldItems.Select(r => r.Label) ?? [])
@@ -495,6 +498,12 @@ internal class CompTradeShuttle : ThingComp
 
     internal void CheckAutoload()
     {
+        if (IsAmendsShuttle)
+        {
+            UpdateAmendsShortfalls();
+            return;
+        }
+
         if (!isToTrader)
         {
             return;
@@ -614,6 +623,52 @@ internal class CompTradeShuttle : ThingComp
                 );
             }
         }
+    }
+
+    /// <summary>
+    /// Works out what this amends shuttle is owed that colonists can't haul, from the items
+    /// vanilla's autoloading loads from.
+    /// </summary>
+    private void UpdateAmendsShortfalls()
+    {
+        requiredItemShortfalls.Clear();
+        if (
+            !ShuttleAutoLoad
+            || !Transporter.LoadingInProgressOrReadyToLaunch
+            || !parent.Spawned
+            || cancelled
+        )
+        {
+            return;
+        }
+
+        var map = parent.Map;
+        var need = CargoNeed(map);
+        HashSet<Thing> inFlight = [.. need.InFlightItems];
+        List<Thing>? outsideHome = null;
+#if v1_6_OR_GREATER
+        var sendable = TransporterUtility.AllSendableItems(Shuttle.TransportersInGroup, map);
+#else
+        var sendable = TransporterUtility.AllSendableItems(
+            Shuttle.TransportersInGroup,
+            map,
+            autoLoot: false
+        );
+#endif
+        var shortfalls = new RequiredItemShortfallCalculator(
+            sendable.Where(thing => !inFlight.Contains(thing)),
+            IsForbiddenToPlayer,
+            () =>
+            {
+                if (outsideHome == null)
+                {
+                    outsideHome = [];
+                    CollectItemsOutsideHome(map, outsideHome);
+                }
+                return outsideHome;
+            }
+        ).Compute([need]);
+        requiredItemShortfalls.AddRange(shortfalls[0]);
     }
 
     /// <summary>

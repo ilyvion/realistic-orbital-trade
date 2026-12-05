@@ -84,7 +84,7 @@ internal class ITab_ContentsTransporterCustom : ITab_ContentsTransporter
                 shortfall.Item.def,
                 shortfall.Item.stuffDef,
                 shortfall.Label,
-                shortfall.Tooltip,
+                comp.IsAmendsShuttle ? shortfall.AmendsTooltip : shortfall.Tooltip,
                 rect.width,
                 ref curY2
             );

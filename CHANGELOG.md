@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Right-clicking the amends shuttle or a shuttle delivering your purchases with a colonist selected no longer shows a 'tradeAgreement is null' error option or logs an error.
 - Loading the amends shuttle no longer shows a message saying your colonists can't finish loading it because something became unavailable while they can still load it.
+- The amends shuttle now loads the silver, items and prisoners it requires by itself, like trade shuttles do, instead of waiting for you to choose them. When something it requires can't be loaded, for example because it's forbidden, out of reach or outside the home area, the shuttle now says why with an icon over it, a note in its inspect pane and the reason beside each item in its contents tab.
 
 ## [0.17.0] - 2026-12-05
 
