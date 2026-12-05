@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The trade window shows a warning icon next to the trade value when it's below the trader's minimum, and next to the cargo mass when it's more than the shuttles can carry, so these warnings don't rely on color alone. This also works in Dynamic Trade Interface's trade window.
+
 ## [0.17.0] - 2026-12-05
 
 ### Dependencies

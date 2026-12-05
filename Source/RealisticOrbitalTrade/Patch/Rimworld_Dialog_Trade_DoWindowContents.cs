@@ -1,5 +1,6 @@
 using System.Reflection.Emit;
 using RealisticOrbitalTrade.Core;
+using RealisticOrbitalTrade.Dialogs;
 
 namespace RealisticOrbitalTrade.Patch;
 
@@ -119,10 +120,8 @@ internal static class Rimworld_Dialog_Trade_DoWindowContents
         rowWidth -= 175f;
         var combinedTradeValue = CalculateCombinedTradeValue();
 
-        var (tradeValueDifference, valueColor, flash) = GetTradeValueThresholdRowDisplay(
-            combinedTradeValue,
-            minimumTradeThreshold
-        );
+        var (tradeValueDifference, valueColor, flash, belowThreshold) =
+            GetTradeValueThresholdRowDisplay(combinedTradeValue, minimumTradeThreshold);
         var trad = new TradeValueTradeable(tradeValueDifference);
 
         Rect rect5 = new(rowWidth - 240f, 0f, 240f, rowRect.height);
@@ -140,7 +139,12 @@ internal static class Rimworld_Dialog_Trade_DoWindowContents
         {
             Widgets.DrawHighlight(tradeValueDifferenceLabelRect);
         }
-        Widgets.Label(tradeValueDifferenceLabelRect, trad.CountToTransfer.ToStringCached());
+        var tradeValueDifferenceText = trad.CountToTransfer.ToStringCached();
+        Widgets.Label(tradeValueDifferenceLabelRect, tradeValueDifferenceText);
+        if (belowThreshold)
+        {
+            WarningIndicator.DrawBeside(tradeValueDifferenceLabelRect, tradeValueDifferenceText);
+        }
         TooltipHandler.TipRegionByKey(
             tradeValueDifferenceLabelRect,
             "RealisticOrbitalTrade.TradeValueDifference"
@@ -201,19 +205,22 @@ internal static class Rimworld_Dialog_Trade_DoWindowContents
         );
     }
 
-    // Mirrors the flash/color decision both DrawTradeValueThresholdRow and its DynamicTradeInterface
-    // counterpart make from the same trade-value-vs-threshold difference.
+    // Mirrors the flash/color/warning decision both DrawTradeValueThresholdRow and its
+    // DynamicTradeInterface counterpart make from the same trade-value-vs-threshold difference.
     internal static (
         int tradeValueDifference,
         Color valueColor,
-        bool flash
+        bool flash,
+        bool belowThreshold
     ) GetTradeValueThresholdRowDisplay(float combinedTradeValue, int minimumTradeThreshold)
     {
         var tradeValueDifference = (int)Math.Round(combinedTradeValue) - minimumTradeThreshold;
+        var belowThreshold = tradeValueDifference < 0;
         return (
             tradeValueDifference,
-            tradeValueDifference < 0 ? Color.yellow : Color.green,
-            Time.time - lastTradeValueFlashTime < 1f
+            belowThreshold ? Color.yellow : Color.green,
+            Time.time - lastTradeValueFlashTime < 1f,
+            belowThreshold
         );
     }
 
@@ -250,6 +257,10 @@ internal static class Rimworld_Dialog_Trade_DoWindowContents
         massValueLabelRect.xMin += 5f;
         massValueLabelRect.xMax -= 5f;
         Widgets.Label(massValueLabelRect, valueText);
+        if (overCapacity)
+        {
+            WarningIndicator.DrawBeside(massValueLabelRect, valueText);
+        }
         GUI.color = Color.white;
         TooltipHandler.TipRegionByKey(
             massValueRect,

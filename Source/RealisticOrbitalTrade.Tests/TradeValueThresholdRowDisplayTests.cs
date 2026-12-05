@@ -4,7 +4,7 @@ using RealisticOrbitalTrade.Patch;
 namespace RealisticOrbitalTrade.Tests;
 
 // Regression/coverage guard for Rimworld_Dialog_Trade_DoWindowContents.GetTradeValueThresholdRowDisplay:
-// the trade-value-difference/color/flash selection factored out of DrawTradeValueThresholdRow and
+// the trade-value-difference/color/flash/warning selection factored out of DrawTradeValueThresholdRow and
 // its DynamicTradeInterface mirror so both UIs stay in sync instead of copy-pasting this
 // logic.
 [TestFixture(TestType.MainMenu)]
@@ -17,7 +17,7 @@ internal sealed class TradeValueThresholdRowDisplayTests
     [Test]
     public static void DifferenceIsRoundedCombinedValueMinusThreshold()
     {
-        var (tradeValueDifference, _, _) =
+        var (tradeValueDifference, _, _, _) =
             Rimworld_Dialog_Trade_DoWindowContents.GetTradeValueThresholdRowDisplay(
                 combinedTradeValue: 149.6f,
                 minimumTradeThreshold: 100
@@ -29,7 +29,7 @@ internal sealed class TradeValueThresholdRowDisplayTests
     [Test]
     public static void MeetingTheThresholdIsGreen()
     {
-        var (_, valueColor, _) =
+        var (_, valueColor, _, _) =
             Rimworld_Dialog_Trade_DoWindowContents.GetTradeValueThresholdRowDisplay(
                 combinedTradeValue: 100f,
                 minimumTradeThreshold: 100
@@ -41,7 +41,7 @@ internal sealed class TradeValueThresholdRowDisplayTests
     [Test]
     public static void BelowTheThresholdIsYellow()
     {
-        var (_, valueColor, _) =
+        var (_, valueColor, _, _) =
             Rimworld_Dialog_Trade_DoWindowContents.GetTradeValueThresholdRowDisplay(
                 combinedTradeValue: 99f,
                 minimumTradeThreshold: 100
@@ -51,14 +51,39 @@ internal sealed class TradeValueThresholdRowDisplayTests
     }
 
     [Test]
+    public static void MeetingTheThresholdShowsNoWarning()
+    {
+        var (_, _, _, belowThreshold) =
+            Rimworld_Dialog_Trade_DoWindowContents.GetTradeValueThresholdRowDisplay(
+                combinedTradeValue: 100f,
+                minimumTradeThreshold: 100
+            );
+
+        Expect.IsFalse(belowThreshold);
+    }
+
+    [Test]
+    public static void BelowTheThresholdShowsWarning()
+    {
+        var (_, _, _, belowThreshold) =
+            Rimworld_Dialog_Trade_DoWindowContents.GetTradeValueThresholdRowDisplay(
+                combinedTradeValue: 99f,
+                minimumTradeThreshold: 100
+            );
+
+        Expect.IsTrue(belowThreshold);
+    }
+
+    [Test]
     public static void FlashReflectsTheSharedTradeValueFlashTimeField()
     {
         Rimworld_Dialog_Trade_DoWindowContents.lastTradeValueFlashTime = Time.time;
 
-        var (_, _, flash) = Rimworld_Dialog_Trade_DoWindowContents.GetTradeValueThresholdRowDisplay(
-            combinedTradeValue: 100f,
-            minimumTradeThreshold: 100
-        );
+        var (_, _, flash, _) =
+            Rimworld_Dialog_Trade_DoWindowContents.GetTradeValueThresholdRowDisplay(
+                combinedTradeValue: 100f,
+                minimumTradeThreshold: 100
+            );
 
         Expect.IsTrue(flash);
     }
@@ -68,10 +93,11 @@ internal sealed class TradeValueThresholdRowDisplayTests
     {
         Rimworld_Dialog_Trade_DoWindowContents.lastTradeValueFlashTime = Time.time - 10f;
 
-        var (_, _, flash) = Rimworld_Dialog_Trade_DoWindowContents.GetTradeValueThresholdRowDisplay(
-            combinedTradeValue: 100f,
-            minimumTradeThreshold: 100
-        );
+        var (_, _, flash, _) =
+            Rimworld_Dialog_Trade_DoWindowContents.GetTradeValueThresholdRowDisplay(
+                combinedTradeValue: 100f,
+                minimumTradeThreshold: 100
+            );
 
         Expect.IsFalse(flash);
     }

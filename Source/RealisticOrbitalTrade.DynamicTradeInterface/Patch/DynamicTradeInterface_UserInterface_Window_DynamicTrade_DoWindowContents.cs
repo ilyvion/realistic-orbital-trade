@@ -1,5 +1,6 @@
 using System.Reflection.Emit;
 using DynamicTradeInterface.UserInterface;
+using RealisticOrbitalTrade.Dialogs;
 using RealisticOrbitalTrade.Patch;
 
 namespace RealisticOrbitalTrade.DynamicTradeInterface.Patch;
@@ -147,7 +148,7 @@ internal static class DynamicTradeInterface_UserInterface_Window_DynamicTrade_Do
         var combinedTradeValue =
             Rimworld_Dialog_Trade_DoWindowContents.CalculateCombinedTradeValue();
         var minimumTradeThreshold = tradeAgreement.tradeShip.GetData().minimumTradeThreshold;
-        var (tradeValueDifference, valueColor, flash) =
+        var (tradeValueDifference, valueColor, flash, belowThreshold) =
             Rimworld_Dialog_Trade_DoWindowContents.GetTradeValueThresholdRowDisplay(
                 combinedTradeValue,
                 minimumTradeThreshold
@@ -196,7 +197,12 @@ internal static class DynamicTradeInterface_UserInterface_Window_DynamicTrade_Do
             100f,
             thresholdRowRect.height
         );
-        Widgets.Label(currencyLabelRect, tradeValueDifference.ToStringCached());
+        var tradeValueDifferenceText = tradeValueDifference.ToStringCached();
+        Widgets.Label(currencyLabelRect, tradeValueDifferenceText);
+        if (belowThreshold)
+        {
+            WarningIndicator.DrawBeside(currencyLabelRect, tradeValueDifferenceText);
+        }
         TooltipHandler.TipRegionByKey(
             currencyLabelRect,
             "RealisticOrbitalTrade.TradeValueDifference"
@@ -209,7 +215,7 @@ internal static class DynamicTradeInterface_UserInterface_Window_DynamicTrade_Do
 
     // Mirrors the equivalent row in the vanilla trade dialog (Rimworld_Dialog_Trade_DoWindowContents
     // .DrawCargoMassRow) but laid out to match this window's currency-row style: label on the left,
-    // value/capacity on the right, red once over capacity.
+    // value/capacity on the right, red with a warning icon once over capacity.
     private static void DrawCargoMassRow(Rect rowRect, bool outgoing)
     {
         var massCapacity = Rimworld_Dialog_Trade_DoWindowContents.ShuttleMassCapacity;
@@ -256,6 +262,10 @@ internal static class DynamicTradeInterface_UserInterface_Window_DynamicTrade_Do
         GUI.color = overCapacity ? Color.red : Color.white;
         Text.Anchor = TextAnchor.MiddleRight;
         Widgets.Label(valueRect, valueText);
+        if (overCapacity)
+        {
+            WarningIndicator.DrawBeside(valueRect, valueText);
+        }
         GUI.color = Color.white;
         if (Mouse.IsOver(valueRect))
         {
