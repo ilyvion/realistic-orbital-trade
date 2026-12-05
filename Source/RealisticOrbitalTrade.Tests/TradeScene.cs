@@ -358,6 +358,41 @@ internal sealed class TradeScene : IDisposable
         return (rows, silverOwed);
     }
 
+    // Opens the renegotiation dialog the way RenegotiateRowOf does, sets the row holding this thing
+    // to sell this many and reports the silver the deal then pays and the row's current price per
+    // unit, then closes it without changing the deal.
+    internal (int silverOwed, float currentUnitPrice) PreviewRenegotiatedRowOf(
+        Thing rowThing,
+        int sellCount
+    )
+    {
+        var agreement = TradeAgreement!;
+        Utils.BeginRenegotiation(agreement);
+        agreement.tradeShip.TryOpenComms(agreement.negotiator);
+        var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();
+        Expect.IsNotNull(dialog, "Renegotiating didn't reopen the trade dialog");
+        if (dialog == null)
+        {
+            Utils.EndRenegotiation();
+            return (0, 0f);
+        }
+        var deal = TradeSession.deal;
+        var row = deal.AllTradeables.FirstOrDefault(t => t.thingsColony.Contains(rowThing));
+        Expect.IsNotNull(row, $"{rowThing.LabelCap} isn't on any row of the renegotiation");
+        var result = (0, 0f);
+        if (row != null)
+        {
+            row.ForceTo(-sellCount);
+            deal.UpdateCurrencyCount();
+            result = (
+                deal.CurrencyTradeable.CountToTransfer,
+                row.GetPriceFor(TradeAction.PlayerSells)
+            );
+        }
+        dialog.Close(doCloseSound: false);
+        return result;
+    }
+
     private static int OfferedInOpenDialog(ThingDef def)
     {
         var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();

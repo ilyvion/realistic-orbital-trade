@@ -581,7 +581,7 @@ internal static class Rimworld_Dialog_Trade_DoWindowContents
             {
                 continue;
             }
-            combinedTradeValue += Math.Abs(item.CurTotalCurrencyCostForDestination);
+            combinedTradeValue += Math.Abs(TradeAgreement.CurrencyCostForSource(item));
         }
 
         return combinedTradeValue;

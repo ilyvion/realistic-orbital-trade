@@ -240,6 +240,7 @@ internal static class Rimworld_TradeDeal_TryExecute
             return false;
         }
 
+        tradeAgreementForQuest.StageSalePrices(__instance.AllTradeables);
         return true;
 
         static void Reject(TaggedString message)
@@ -299,6 +300,7 @@ internal static class Rimworld_TradeDeal_TryExecute
             return;
         }
 
+        tradeAgreementForQuest.ClearStagedSalePrices();
         RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             $"TradeDeal.TryExecute postfix: __result={__result}, actuallyTraded={actuallyTraded}, tradeAgreementForQuest={tradeAgreementForQuest}"
         );

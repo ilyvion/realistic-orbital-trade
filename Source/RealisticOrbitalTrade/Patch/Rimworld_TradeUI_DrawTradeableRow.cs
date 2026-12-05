@@ -195,7 +195,7 @@ internal static class Rimworld_TradeUI_DrawTradeableRow
                 {
                     continue;
                 }
-                otherCost += item.CurTotalCurrencyCostForSource;
+                otherCost += TradeAgreement.CurrencyCostForSource(item);
             }
         }
 
@@ -318,7 +318,7 @@ internal static class Rimworld_TradeUI_DrawTradeableRow
             {
                 return mass;
             }
-            var rowCost = s == 0 ? 0f : -s * row.GetPriceFor(TradeAction.PlayerSells);
+            var rowCost = s == 0 ? 0f : -TradeAgreement.SaleValue(row, s);
             var newCurrencyCount = -currency.CostToInt(otherCost + rowCost);
             if (newCurrencyCount < 0)
             {

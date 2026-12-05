@@ -74,6 +74,11 @@ internal static class Rimworld_TradeShip_GiveSoldThingToTrader
         RealisticOrbitalTradeMod.Instance.LogVerboseMessage(() =>
             $"Adding {toGive.LabelCapNoCount} x{countToGive} to list of things player needs to load onto shuttle"
         );
+        tradeAgreement.RecordSoldPrice(
+            toGive,
+            countToGive,
+            tradeAgreement.StagedSalePriceOf(toGive)
+        );
         if (toGive is Pawn pawn)
         {
             tradeAgreement.pawnsSoldToTrader.Add(pawn);

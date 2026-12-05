@@ -205,6 +205,15 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     // items sold on saves without it, which are then judged by their current condition.
     internal List<SoldCondition> soldConditions = [];
 
+    // What each sold item and pawn was sold for per unit, which a renegotiation keeps paying for
+    // the amount already agreed. Missing for sales on saves without it, which are then priced as
+    // they are now.
+    internal List<SoldPrice> soldPrices = [];
+
+    // The price each colony thing in the deal being executed is sold at, set while vanilla's
+    // TradeDeal.TryExecute hands the sold things over.
+    private Dictionary<Thing, float>? stagedSalePrices;
+
     // Things sold to the trader but not yet claimed by a hauling job, kept protected from other
     // colony jobs (eating, crafting, wearing, etc.) by Patch/Rimworld_ReservationManager.cs. An
     // entry's count shrinks (and is removed once it hits 0) the moment a hauling job actually
@@ -591,6 +600,12 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         }
         Scribe_Collections.Look(ref soldConditions, "soldConditions", LookMode.Deep);
         soldConditions ??= [];
+        if (Scribe.mode == LoadSaveMode.Saving)
+        {
+            _ = soldPrices.RemoveAll(price => SoldCountOf(price.thing) == 0);
+        }
+        Scribe_Collections.Look(ref soldPrices, "soldPrices", LookMode.Deep);
+        soldPrices ??= [];
         Scribe_Collections.Look(ref reservedTraderThings, "reservedTraderThings", LookMode.Deep);
         reservedTraderThings ??= [];
         Scribe_Collections.Look(ref lostSoldItems, "lostSoldItems", LookMode.Deep);
@@ -740,6 +755,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         lostAnything |= pawnsSoldToTrader.RemoveAll(p => p == null) > 0;
         _ = reservedTraderThings.RemoveAll(t => t.thing == null);
         _ = soldConditions.RemoveAll(condition => condition.thing == null);
+        _ = soldPrices.RemoveAll(price => price.thing == null);
         return lostAnything;
     }
 
@@ -792,6 +808,14 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
 
     internal void Notify_OwnThingMerged(Thing absorbedThing, Thing survivingThing)
     {
+        var absorbedSoldCount = SoldCountOf(absorbedThing);
+        if (absorbedSoldCount > 0)
+        {
+            var absorbedPrice = SoldUnitPriceOf(absorbedThing);
+            ForgetSoldPrice(absorbedThing);
+            RecordSoldPrice(survivingThing, absorbedSoldCount, absorbedPrice);
+        }
+
         foreach (var thingCount in thingsSoldToTrader.Where(t => t.thing == absorbedThing))
         {
             thingCount.thing = survivingThing;
@@ -826,6 +850,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     {
         TakeDestroyedThingOffSale(thing);
         ForgetSoldCondition(thing);
+        ForgetSoldPrice(thing);
     }
 
     private void TakeDestroyedThingOffSale(Thing thing)
@@ -856,6 +881,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         {
             // Stacks sold separately that merged keep a record each, all naming the survivor.
             var soldCount = thingsSoldToTrader.Where(t => t.thing == thing).Sum(t => t.Count);
+            var soldUnitPrice = SoldUnitPriceOf(thing);
             removed = thingsSoldToTrader.RemoveAll(t => t.thing == thing) > 0;
             if (removed)
             {
@@ -886,7 +912,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                         - droppedCargo.Sum(s => s.count)
                 );
                 var lostCount = Math.Min(soldCount, uncoveredCount);
-                KeepSaleRecorded(soldCount - lostCount, sameGoods, droppedCargo);
+                KeepSaleRecorded(soldCount - lostCount, sameGoods, droppedCargo, soldUnitPrice);
                 CancelHaulingJobFor(thing);
 
                 // Nothing is lost when the deal's need for this stack is already covered by other
@@ -895,7 +921,13 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                 // its count was already covered by it, see TrySubstituteFor.
                 if (
                     lostCount > 0
-                    && !TrySubstituteFor(thing, lostCount, uncoveredCount, specificCargo)
+                    && !TrySubstituteFor(
+                        thing,
+                        lostCount,
+                        uncoveredCount,
+                        specificCargo,
+                        soldUnitPrice
+                    )
                 )
                 {
                     ReduceRequiredCargoStillToLoad(thing, stillToLoad, specificCargo, lostCount);
@@ -992,6 +1024,124 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             Settings._hitPointsTolerancePercent
         );
     }
+
+    private int SoldCountOf(Thing? thing) =>
+        thing == null ? 0
+        : thing is Pawn pawn ? (pawnsSoldToTrader.Contains(pawn) ? 1 : 0)
+        : thingsSoldToTrader.Where(t => t.thing == thing).Sum(t => t.Count);
+
+    /// <summary>
+    /// Records that <paramref name="addedCount"/> more units of <paramref name="thing"/> are sold
+    /// at <paramref name="unitPrice"/>, averaged with what's already sold of it. An unknown price
+    /// makes the whole thing's price unknown. Call it before adding the sale record.
+    /// </summary>
+    internal void RecordSoldPrice(Thing thing, int addedCount, float? unitPrice)
+    {
+        thing = MinifiedFormOf(thing);
+        var soldCount = SoldCountOf(thing);
+        var existing = soldPrices.FirstOrDefault(price => price.thing == thing);
+        if (soldCount > 0 && existing != null && unitPrice is { } addedPrice)
+        {
+            existing.unitPrice =
+                ((existing.unitPrice * soldCount) + (addedPrice * addedCount))
+                / (soldCount + addedCount);
+            return;
+        }
+
+        ForgetSoldPrice(thing);
+        if (soldCount == 0 && unitPrice is { } price)
+        {
+            soldPrices.Add(new(thing, price));
+        }
+    }
+
+    private void ForgetSoldPrice(Thing thing)
+    {
+        thing = MinifiedFormOf(thing);
+        _ = soldPrices.RemoveAll(price => price.thing == thing);
+    }
+
+    private float? SoldUnitPriceOf(Thing thing)
+    {
+        thing = MinifiedFormOf(thing);
+        return soldPrices.FirstOrDefault(price => price.thing == thing)?.unitPrice;
+    }
+
+    /// <summary>
+    /// Notes the price each colony thing sold in <paramref name="tradeables"/> goes for, for the
+    /// sale records vanilla's <see cref="TradeDeal.TryExecute"/> is about to create.
+    /// </summary>
+    internal void StageSalePrices(IEnumerable<Tradeable> tradeables)
+    {
+        stagedSalePrices = [];
+        foreach (
+            var tradeable in tradeables.Where(t =>
+                t.ActionToDo == TradeAction.PlayerSells && !t.IsCurrency
+            )
+        )
+        {
+            var price = tradeable.GetPriceFor(TradeAction.PlayerSells);
+            foreach (var thing in tradeable.thingsColony)
+            {
+                stagedSalePrices[thing] = price;
+            }
+        }
+    }
+
+    internal void ClearStagedSalePrices() => stagedSalePrices = null;
+
+    internal float? StagedSalePriceOf(Thing thing) =>
+        stagedSalePrices != null && stagedSalePrices.TryGetValue(thing, out var price)
+            ? price
+            : null;
+
+    /// <summary>
+    /// The agreement the open trade window renegotiates, if any.
+    /// </summary>
+    internal static TradeAgreement? Renegotiating =>
+        TradeShipData.tradeAgreementForQuest is { tradeDeliveryMethod: not null } agreement
+            ? agreement
+            : null;
+
+    /// <summary>
+    /// The silver selling <paramref name="count"/> units of <paramref name="tradeable"/> earns in
+    /// a renegotiation: the units already sold earn the average they were sold for, and any more
+    /// earn the row's current price.
+    /// </summary>
+    internal float RenegotiatedSaleValue(Tradeable tradeable, int count)
+    {
+        var currentPrice = tradeable.GetPriceFor(TradeAction.PlayerSells);
+        var agreedCount = 0;
+        var agreedValue = 0f;
+        foreach (var thing in tradeable.thingsColony.Distinct().Where(t => !t.Destroyed))
+        {
+            var soldCount = SoldCountOf(thing);
+            agreedCount += soldCount;
+            agreedValue += soldCount * (SoldUnitPriceOf(thing) ?? currentPrice);
+        }
+
+        var atAgreedPrice = Math.Min(count, agreedCount);
+        var agreedPart = atAgreedPrice == 0 ? 0f : atAgreedPrice * agreedValue / agreedCount;
+        return agreedPart + ((count - atAgreedPrice) * currentPrice);
+    }
+
+    /// <summary>
+    /// The silver selling <paramref name="count"/> units of <paramref name="tradeable"/> earns,
+    /// valued by <see cref="RenegotiatedSaleValue"/> in a renegotiation.
+    /// </summary>
+    internal static float SaleValue(Tradeable tradeable, int count) =>
+        Renegotiating is { } agreement
+            ? agreement.RenegotiatedSaleValue(tradeable, count)
+            : count * tradeable.GetPriceFor(TradeAction.PlayerSells);
+
+    /// <summary>
+    /// <see cref="Tradeable.CurTotalCurrencyCostForSource"/>, with what's sold valued by
+    /// <see cref="SaleValue"/>.
+    /// </summary>
+    internal static float CurrencyCostForSource(Tradeable tradeable) =>
+        tradeable.ActionToDo == TradeAction.PlayerSells && Renegotiating != null
+            ? -SaleValue(tradeable, tradeable.CountToTransferToDestination)
+            : tradeable.CurTotalCurrencyCostForSource;
 
     /// <summary>
     /// Whether another thing would fill the same required cargo as <paramref name="thing"/>.
@@ -1119,9 +1269,6 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         ];
     }
 
-    private int SoldCountOf(Thing thing) =>
-        thingsSoldToTrader.Where(t => t.thing == thing).Sum(t => t.Count);
-
     /// <summary>
     /// Reserves sold stock left in the colony for what the shuttles still have to load beyond what
     /// this trade's reservations and hauling claims already cover. Hauling releases reservations
@@ -1156,12 +1303,13 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     /// <summary>
     /// Records up to <paramref name="count"/> units of what's aboard or being carried to the
     /// shuttles, then of <paramref name="droppedCargo"/>, as sold, for goods standing in for a
-    /// destroyed stack's sale record.
+    /// destroyed stack's sale record, at the stack's <paramref name="unitPrice"/>.
     /// </summary>
     private void KeepSaleRecorded(
         int count,
         Func<Thing, bool> sameGoods,
-        List<(Thing stack, int count)> droppedCargo
+        List<(Thing stack, int count)> droppedCargo,
+        float? unitPrice
     )
     {
         foreach (var thing in ToTraderTransportShips.SelectMany(AboardOrCarriedTo).Where(sameGoods))
@@ -1169,7 +1317,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             var take = Math.Min(count, UnsoldCount(thing));
             if (take > 0)
             {
-                AddSaleRecord(thing, take);
+                AddSaleRecord(thing, take, unitPrice);
                 count -= take;
             }
         }
@@ -1179,15 +1327,16 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             var take = Math.Min(count, droppedCount);
             if (take > 0)
             {
-                AddSaleRecord(stack, take);
+                AddSaleRecord(stack, take, unitPrice);
                 count -= take;
             }
         }
     }
 
-    private void AddSaleRecord(Thing thing, int count)
+    private void AddSaleRecord(Thing thing, int count, float? unitPrice)
     {
         RecordSoldCondition(thing);
+        RecordSoldPrice(thing, count, unitPrice);
         var existing = thingsSoldToTrader.FirstOrDefault(t => t.thing == thing);
         if (existing != null)
         {
@@ -1394,12 +1543,14 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     // Spare stock has to cover all of uncoveredCount, the need before it's capped at the lost
     // stack's count, since goods the colony already holds for other sold stacks can't also stand in.
     // Only lostCount units are recorded as sold. For goods with requirements, the need is what
-    // specificCargo leaves uncovered, so a spare has to match the condition that's missing.
+    // specificCargo leaves uncovered, so a spare has to match the condition that's missing. A
+    // substitute is sold at the lost stack's unitPrice.
     private bool TrySubstituteFor(
         Thing thing,
         int lostCount,
         int uncoveredCount,
-        List<SpecificCargoToLoad> specificCargo
+        List<SpecificCargoToLoad> specificCargo,
+        float? unitPrice
     )
     {
         var shuttle = FirstSpawnedToTraderShuttle;
@@ -1448,7 +1599,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             {
                 break;
             }
-            AddSaleRecord(candidate, take);
+            AddSaleRecord(candidate, take, unitPrice);
             AddReservation(candidate, take);
             recorded -= take;
         }
@@ -2671,6 +2822,11 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                 case TransferDirection.ToTrader:
                     if (amount > 0)
                     {
+                        // Pricing needs an open trade session; without one the price stays unknown.
+                        float? salePrice =
+                            TradeSession.trader != null && TradeSession.playerNegotiator != null
+                                ? tradeable.GetPriceFor(TradeAction.PlayerSells)
+                                : null;
                         SellUnsoldStock(
                             tradeable,
                             amount,
@@ -2688,6 +2844,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                                     // (QuestNode_Root_TradeShipTransportShip.RunInt), so appending
                                     // is picked up automatically; several shuttles each keep their
                                     // own, so the pawn is assigned to whichever has the most room.
+                                    RecordSoldPrice(soldPawn, 1, salePrice);
                                     pawnsSoldToTrader.Add(soldPawn);
                                     if (additionalToTraderTransportShips.Count > 0)
                                     {
@@ -2698,7 +2855,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                                     }
                                     return;
                                 }
-                                AddSaleRecord(toGive, countToGive);
+                                AddSaleRecord(toGive, countToGive, salePrice);
                                 AddReservation(toGive, countToGive);
                                 AddRequiredCargoToShuttles(new(toGive, countToGive));
                             }
@@ -2798,6 +2955,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                             )
                             {
                                 ForgetSoldCondition(thing);
+                                ForgetSoldPrice(thing);
                             }
                             if (leftToTakeOff > 0)
                             {
@@ -2996,6 +3154,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     {
         // Remove from sold list
         _ = pawnsSoldToTrader.Remove(pawn);
+        ForgetSoldPrice(pawn);
         foreach (var ship in ToTraderTransportShips)
         {
             // Remove from shuttle's required cargo list

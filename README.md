@@ -18,7 +18,7 @@ This mod requires:
 
 A few highlights beyond the core shuttle-loading behavior:
 
-- Renegotiate a trade (right-click the trade shuttle with a pawn) at any time, even after a trade agreement has already been reached. Also useful if an item you sold becomes unavailable or too damaged to be sold anymore.
+- Renegotiate a trade (right-click the trade shuttle with a pawn) at any time, even after a trade agreement has already been reached. Also useful if an item you sold becomes unavailable or too damaged to be sold anymore. Sold goods keep their agreed price.
 - Colonists carry several stacks of goods per trip when loading a trade shuttle instead of one, speeding up large trades considerably.
 - Pay silver to 'buy more time' on a shuttle's departure timer if a big trade needs longer to load than it would normally wait around for.
 - Trades too heavy for one shuttle aren't a problem: a big sale is divided across several shuttles that take off together once they're all loaded, and a big purchase is delivered by shuttles arriving one after another. The trade window shows how much cargo each side of the deal adds up to.
