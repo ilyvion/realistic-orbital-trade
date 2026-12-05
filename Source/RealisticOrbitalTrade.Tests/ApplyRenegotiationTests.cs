@@ -160,6 +160,47 @@ internal sealed class ApplyRenegotiationTests
     }
 
     [Test]
+    public static IEnumerator UnsellingAPawnBeforeEveryShuttleHasLandedAppliesTheWholeDeal()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.LimitShuttleCapacity(40f);
+        scene.PlaceOnMap(steel, 100);
+        scene.StopColonistsHauling();
+
+        yield return scene.SellAndTickSinglyUntil(
+            steel,
+            100,
+            () =>
+                scene.ToTraderShuttles.Any(ship => ship.ShipExistsAndIsSpawned)
+                && scene.ToTraderShuttles.Any(ship => !ship.ShipExistsAndIsSpawned)
+        );
+        var agreement = scene.TradeAgreement!;
+        var pawn = scene.SpawnPawn();
+        agreement.pawnsSoldToTrader.Add(pawn);
+        agreement
+            .ToTraderTransportShips.First(ship => !ship.ShipExistsAndIsSpawned)
+            .ShuttleComp.requiredPawns.Add(pawn);
+        agreement.RenegotiationRequired = true;
+
+        _ = agreement.ApplyRenegotiation(
+            [PawnTradeable(pawn, Transactor.Colony, -1)],
+            [PawnTradeable(pawn, Transactor.Colony, 0)]
+        );
+
+        Expect.IsFalse(agreement.pawnsSoldToTrader.Contains(pawn), "The pawn is still sold");
+        Expect.IsFalse(
+            agreement.ToTraderTransportShips.Any(ship =>
+                ship.ShuttleComp.requiredPawns.Contains(pawn)
+            ),
+            "A shuttle still requires the pawn"
+        );
+        Expect.IsFalse(agreement.RenegotiationRequired, "The renegotiation wasn't completed");
+
+        yield return scene.TickUntil(() => scene.AllToTraderShuttlesHaveLanded);
+    }
+
+    [Test]
     public static IEnumerator BuyingAPawnDuringARenegotiationDeliversItToThePlayer()
     {
         var steel = RimWorld.ThingDefOf.Steel;

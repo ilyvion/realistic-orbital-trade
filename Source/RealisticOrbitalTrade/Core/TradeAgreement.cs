@@ -2791,6 +2791,13 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             // Remove from shuttle's required cargo list
             _ = ship.ShuttleComp.requiredPawns.Remove(pawn);
 
+            // A shuttle that hasn't landed yet holds nothing and has no haulers heading for it
+            var shipMap = ship.shipThing.Map;
+            if (shipMap == null)
+            {
+                continue;
+            }
+
             // If already loaded onto the shuttle, make the shuttle drop
             // the pawn back out.
             var shipContainer = ship.TransporterComp.innerContainer;
@@ -2799,13 +2806,13 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                 var unloaded = shipContainer.TryDrop(
                     pawn,
                     ship.GetDropLocation(),
-                    ship.shipThing.Map,
+                    shipMap,
                     ThingPlaceMode.Near,
                     out _,
                     null,
                     c =>
                     {
-                        return !c.Fogged(ship.shipThing.Map);
+                        return !c.Fogged(shipMap);
                     },
                     false
                 );
@@ -2818,11 +2825,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             }
 
             // Also cancel any hauling jobs featuring the pawn
-            Utils.EndHaulJobsFor(
-                ship.TransporterComp,
-                ship.shipThing.Map,
-                hauled => hauled == pawn
-            );
+            Utils.EndHaulJobsFor(ship.TransporterComp, shipMap, hauled => hauled == pawn);
         }
     }
 

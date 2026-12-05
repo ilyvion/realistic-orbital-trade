@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed renegotiating a bought animal, slave or other pawn back to the trader causing a 'load ID already used' error and a corrupted duplicate of the pawn when loading a save made while the trader was still in orbit.
 - Fixed a trade shuttle waiting for an item that no longer existed, even after renegotiating, when you sold several of the same item in different conditions and one was destroyed. Renegotiating away one that had been damaged since the sale could cause the same problem.
 - Fixed spare stock not replacing a sold item with a condition, such as a weapon or apparel, when the item was destroyed by damage, which forced a renegotiation even when the colony had an equivalent one.
+- Fixed an error when renegotiating a colonist, prisoner or animal off a sale split across several shuttles before all of them had landed, which left the rest of the renegotiated deal, such as the payment, unapplied.
 
 ## [0.16.0] - 2026-10-31
 
