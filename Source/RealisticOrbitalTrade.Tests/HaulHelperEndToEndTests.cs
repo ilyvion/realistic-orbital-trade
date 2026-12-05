@@ -234,6 +234,52 @@ internal sealed class HaulHelperEndToEndTests
         arrested.Destroy();
     }
 
+    // Loading the arrested haul helper onto the landed amends shuttle, as the shuttle's load dialog
+    // does, must not report the prisoner as unavailable while colonists can still carry them aboard.
+    [Test]
+    public static IEnumerator LoadingAnArrestedHaulHelperOntoTheAmendsShuttleReportsNothing()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.PlaceOnMap(Steel, SteelToSell);
+        scene.StopColonistsHauling();
+
+        yield return scene.SellAndWaitForLanding(Steel, SteelToSell, HaulHelpersHired);
+        yield return scene.TickUntil(() => scene.HaulHelpersOnMap.Count == HaulHelpersHired);
+        var arrested = scene.HaulHelpersOnMap.FirstOrDefault();
+        Expect.IsNotNull(arrested, "No haul helpers came down");
+        if (arrested == null)
+        {
+            yield break;
+        }
+        arrested.guest.CapturedBy(Faction.OfPlayer, scene.Negotiator);
+        yield return scene.WaitForQuestToEnd();
+
+        var shuttle = OfferAmends(scene, arrested)?.shuttle;
+        Expect.IsNotNull(shuttle, "The amends quest has no shuttle");
+        if (shuttle == null)
+        {
+            yield break;
+        }
+        yield return scene.TickUntil(() => shuttle.Spawned);
+
+        var transporter = shuttle.TryGetComp<CompTransporter>();
+        _ = TransporterUtility.InitiateLoading(Gen.YieldSingle(transporter));
+        var prisonerRow = new TransferableOneWay();
+        prisonerRow.things.Add(arrested);
+        transporter.AddToTheToLoadList(prisonerRow, 1);
+
+        Expect.IsTrue(
+            transporter.AnyPawnCanLoadAnythingNow,
+            "Colonists can't load the prisoner onto the amends shuttle"
+        );
+        yield return scene.TickFor(240);
+        Expect.IsFalse(
+            transporter.AnyInGroupNotifiedCantLoadMore,
+            "The prisoner was reported as unavailable to load"
+        );
+        arrested.Destroy();
+    }
+
     // Opens the amends offer, checks it asks for the prisoner back, and accepts it. Returns the
     // amends quest's part that frees returned prisoners.
     private static QuestPart_ReturnHaulHelperPrisoners? OfferAmends(TradeScene scene, Pawn arrested)

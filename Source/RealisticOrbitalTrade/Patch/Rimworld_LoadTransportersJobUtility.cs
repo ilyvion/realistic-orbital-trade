@@ -46,6 +46,66 @@ internal static class Rimworld_LoadTransportersJobUtility_JobOnTransporter
     }
 }
 
+/// <summary>
+/// Counts <see cref="WorkGiver_HaulMultipleToTransporter"/>'s loading work on a trade shuttle, so
+/// vanilla doesn't report the shuttle's remaining cargo or passengers as unavailable while
+/// colonists can still load them.
+/// </summary>
+[HarmonyPatch(
+    typeof(CompTransporter),
+    nameof(CompTransporter.AnyPawnCanLoadAnythingNow),
+    MethodType.Getter
+)]
+internal static class Rimworld_CompTransporter_AnyPawnCanLoadAnythingNow
+{
+    private static void Postfix(CompTransporter __instance, ref bool __result)
+    {
+        if (
+            __result
+            || !__instance.parent.Spawned
+            || !__instance.AnythingLeftToLoad
+            || !Rimworld_LoadTransportersJobUtility_Shared.IsTradeShuttle(__instance)
+        )
+        {
+            return;
+        }
+        __result = AnyPawnCanLoadTradeShuttle(__instance);
+    }
+
+    internal static bool AnyPawnCanLoadTradeShuttle(CompTransporter transporter)
+    {
+        var map = transporter.parent.Map;
+        var group = transporter.TransportersInGroup(map);
+        if (group == null)
+        {
+            return false;
+        }
+
+        var pawns = map.mapPawns.AllPawnsSpawned;
+        foreach (var pawn in pawns)
+        {
+            var hauling = JobDriver_HaulMultipleToTransporter.HaulingTransporter(pawn);
+            if (hauling != null && group.Any(member => member.parent == hauling))
+            {
+                return true;
+            }
+        }
+
+        var workGiver = (WorkGiver_HaulMultipleToTransporter)
+            HaulHelperDefOf.ROT_HaulMultipleToTransporter.Worker;
+        foreach (var pawn in pawns)
+        {
+            if (
+                pawn.IsColonist && group.Any(member => workGiver.HasJobOnThing(pawn, member.parent))
+            )
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
 internal static class Rimworld_LoadTransportersJobUtility_Shared
 {
     internal static bool IsTradeShuttle(CompTransporter? transporter) =>
