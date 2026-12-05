@@ -22,6 +22,9 @@
         <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.UserInterface.Window_DynamicTrade.ColumnCallbackSimple" />
         <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.UserInterface.Window_DynamicTrade.ColumnCallbackProfiled" />
         <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.InterfaceComponents.TableBox.TableRow`1" />
+        <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.InterfaceComponents.TableBox.Table`1._rows" />
+        <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.UserInterface.Window_DynamicTrade._traderTable" />
+        <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.Collections.ListFilter`1._bufferList" />
         <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.UserInterface.Columns.ColumnCounter" />
         <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.UserInterface.Columns.ColumnCounter.PostOpen" />
         <Publicize Include="DynamicTradeInterface:DynamicTradeInterface.UserInterface.Columns.ColumnCounter._editableCache" />

@@ -34,6 +34,10 @@
         <Publicize Include="Assembly-CSharp:Verse.Rand.StateCompressed" />
         <Publicize Include="Assembly-CSharp:RimWorld.CompShuttle.CheckAutoload" />
         <Publicize Include="Assembly-CSharp:Verse.Dialog_NodeTree.curNode" />
+        <Publicize Include="Assembly-CSharp:RimWorld.Dialog_Trade.cachedTradeables" />
+        <Publicize Include="Assembly-CSharp:RimWorld.Dialog_Trade.CacheTradeables" />
+        <Publicize Include="Assembly-CSharp:RimWorld.Dialog_Trade.sorter1" />
+        <Publicize Include="Assembly-CSharp:RimWorld.Dialog_Trade.sorter2" />
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\RealisticOrbitalTrade\RealisticOrbitalTrade.csproj">

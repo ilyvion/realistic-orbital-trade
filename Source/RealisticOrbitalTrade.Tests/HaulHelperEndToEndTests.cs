@@ -72,6 +72,57 @@ internal sealed class HaulHelperEndToEndTests
     }
 
     [Test]
+    public static void TheHaulHelperRowIsAtTheTopOfANewTrade()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+
+        ExpectHaulHelperRowFirst(scene.ReadNewTradeDialog([], FirstRowUnderEachSorting));
+    }
+
+    [Test]
+    public static IEnumerator TheHaulHelperRowIsAtTheTopOfARenegotiation()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.PlaceOnMap(Steel, SteelToSell);
+        scene.StopColonistsHauling();
+
+        yield return scene.SellAndWaitForLanding(Steel, SteelToSell, HaulHelpersHired);
+
+        ExpectHaulHelperRowFirst(scene.ReadRenegotiationDialog([], FirstRowUnderEachSorting));
+    }
+
+    // The first row the trade window shows under each way it can sort the goods.
+    private static List<(
+        TransferableSorterDef sorter,
+        Tradeable? firstRow
+    )> FirstRowUnderEachSorting(Dialog_Trade dialog)
+    {
+        List<(TransferableSorterDef, Tradeable?)> firstRows = [];
+        foreach (var sorter in DefDatabase<TransferableSorterDef>.AllDefs)
+        {
+            dialog.sorter1 = sorter;
+            dialog.sorter2 = sorter;
+            dialog.CacheTradeables();
+            firstRows.Add((sorter, dialog.cachedTradeables.FirstOrDefault()));
+        }
+        return firstRows;
+    }
+
+    private static void ExpectHaulHelperRowFirst(
+        List<(TransferableSorterDef sorter, Tradeable? firstRow)> firstRows
+    )
+    {
+        Expect.IsNotEmpty(firstRows, "The trade window has no ways of sorting its goods");
+        foreach (var (sorter, firstRow) in firstRows)
+        {
+            Expect.IsTrue(
+                firstRow is Tradeable_HaulHelpers,
+                $"Sorted by {sorter.label}, the trade window starts with {firstRow?.Label}"
+            );
+        }
+    }
+
+    [Test]
     public static IEnumerator ArrestingAHaulHelperBlacklistsTheColonyAndEndsTheTrade()
     {
         using var scene = new TradeScene(Find.CurrentMap);

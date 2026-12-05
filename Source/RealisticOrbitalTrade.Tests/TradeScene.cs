@@ -418,6 +418,41 @@ internal sealed class TradeScene : IDisposable
         return result;
     }
 
+    // Opens comms with the trader and reports what read gets from the trade dialog, or fallback
+    // without one, then closes it without trading.
+    internal T ReadNewTradeDialog<T>(T fallback, Func<Dialog_Trade, T> read)
+    {
+        TradeShip.TryOpenComms(spawned.OfType<Pawn>().First());
+        var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();
+        Expect.IsNotNull(dialog, "Comms didn't open the trade dialog");
+        if (dialog == null)
+        {
+            return fallback;
+        }
+        var result = read(dialog);
+        dialog.Close(doCloseSound: false);
+        return result;
+    }
+
+    // Opens the renegotiation dialog the way RenegotiateSale does and reports what read gets from
+    // it, or fallback without one, then closes it without changing the deal.
+    internal T ReadRenegotiationDialog<T>(T fallback, Func<Dialog_Trade, T> read)
+    {
+        var agreement = TradeAgreement!;
+        Utils.BeginRenegotiation(agreement);
+        agreement.tradeShip.TryOpenComms(agreement.negotiator);
+        var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();
+        Expect.IsNotNull(dialog, "Renegotiating didn't reopen the trade dialog");
+        if (dialog == null)
+        {
+            Utils.EndRenegotiation();
+            return fallback;
+        }
+        var result = read(dialog);
+        dialog.Close(doCloseSound: false);
+        return result;
+    }
+
     private static int OfferedInOpenDialog(ThingDef def)
     {
         var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();

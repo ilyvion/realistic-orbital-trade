@@ -33,6 +33,18 @@ internal static class DynamicTradeInterface_UserInterface_Window_DynamicTrade_Do
             )
         );
         _ = harmony.Patch(
+            AccessTools.Method(
+                typeof(Window_DynamicTrade),
+                nameof(Window_DynamicTrade.DoWindowContents)
+            ),
+            prefix: new HarmonyMethod(
+                AccessTools.Method(
+                    typeof(DynamicTradeInterface_UserInterface_Window_DynamicTrade_DoWindowContents),
+                    nameof(KeepHaulHelperRowOnTop)
+                )
+            )
+        );
+        _ = harmony.Patch(
             _method_Window_DynamicTrade_DrawCurrencyRow,
             postfix: new HarmonyMethod(
                 AccessTools.Method(
@@ -51,6 +63,22 @@ internal static class DynamicTradeInterface_UserInterface_Window_DynamicTrade_Do
     // CountToTransfer off of it, like Rimworld_TradeDeal_TryExecute's renegotiation balance check)
     // can still be showing whatever it was left at from before the window opened.
     private static void UpdateCurrencyCount() => TradeSession.deal.UpdateCurrencyCount();
+
+    // DTI re-sorts and re-filters its tables from several places, including a click on a column
+    // header in the middle of drawing, so the haul helper row is put back on top before every pass
+    // through the window.
+    private static void KeepHaulHelperRowOnTop(Window_DynamicTrade __instance)
+    {
+        if (TradeShipData.tradeAgreementForQuest?.tradeShip != TradeSession.trader)
+        {
+            return;
+        }
+
+        Tradeable_HaulHelpers.MoveToTop(
+            __instance._traderTable._rows._bufferList,
+            row => row.RowObject
+        );
+    }
 
     private static readonly FieldInfo _field_Window_DynamicTrade_currencyFont = AccessTools.Field(
         typeof(Window_DynamicTrade),

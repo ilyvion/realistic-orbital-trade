@@ -57,6 +57,28 @@ internal sealed class Tradeable_HaulHelpers : Tradeable
     }
 
     /// <summary>
+    /// Moves the haul helper row of a trade window's sorted rows, if it has one, to the top.
+    /// </summary>
+    internal static void MoveToTop<T>(IList<T> rows, Func<T, Tradeable> tradeableOf)
+    {
+        if (rows.Count == 0 || tradeableOf(rows[0]) is Tradeable_HaulHelpers)
+        {
+            return;
+        }
+
+        for (var i = 1; i < rows.Count; i++)
+        {
+            if (tradeableOf(rows[i]) is Tradeable_HaulHelpers)
+            {
+                var row = rows[i];
+                rows.RemoveAt(i);
+                rows.Insert(0, row);
+                return;
+            }
+        }
+    }
+
+    /// <summary>
     /// Whether a trade window opened for <paramref name="tradeAgreement"/> offers haul helpers:
     /// only for a new trade with the orbital trader the window is open for, and only until the
     /// colony has arrested or killed one.

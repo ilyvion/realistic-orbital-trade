@@ -13,5 +13,7 @@
         <Publicize Include="Assembly-CSharp:RimWorld.TradeShip.soldPrisoners" />
         <Publicize Include="Assembly-CSharp:RimWorld.ITab_ContentsBase.DoThingRow" />
         <Publicize Include="Assembly-CSharp:RimWorld.Dialog_Trade.cachedCurrencyTradeable" />
+        <Publicize Include="Assembly-CSharp:RimWorld.Dialog_Trade.cachedTradeables" />
+        <Publicize Include="Assembly-CSharp:RimWorld.Dialog_Trade.CacheTradeables" />
     </ItemGroup>
 </Project>
