@@ -364,6 +364,28 @@ internal sealed class TradeScene : IDisposable
     internal (int silverOwed, float currentUnitPrice) PreviewRenegotiatedRowOf(
         Thing rowThing,
         int sellCount
+    ) =>
+        ReadRenegotiatedRowOf(
+            rowThing,
+            (0, 0f),
+            (deal, row) =>
+            {
+                row.ForceTo(-sellCount);
+                deal.UpdateCurrencyCount();
+                return (
+                    deal.CurrencyTradeable.CountToTransfer,
+                    row.GetPriceFor(TradeAction.PlayerSells)
+                );
+            }
+        );
+
+    // Opens the renegotiation dialog the way RenegotiateRowOf does and reports what read gets from
+    // the row holding this thing, or fallback without one, then closes it without changing the
+    // deal.
+    internal T ReadRenegotiatedRowOf<T>(
+        Thing rowThing,
+        T fallback,
+        Func<TradeDeal, Tradeable, T> read
     )
     {
         var agreement = TradeAgreement!;
@@ -374,21 +396,12 @@ internal sealed class TradeScene : IDisposable
         if (dialog == null)
         {
             Utils.EndRenegotiation();
-            return (0, 0f);
+            return fallback;
         }
         var deal = TradeSession.deal;
         var row = deal.AllTradeables.FirstOrDefault(t => t.thingsColony.Contains(rowThing));
         Expect.IsNotNull(row, $"{rowThing.LabelCap} isn't on any row of the renegotiation");
-        var result = (0, 0f);
-        if (row != null)
-        {
-            row.ForceTo(-sellCount);
-            deal.UpdateCurrencyCount();
-            result = (
-                deal.CurrencyTradeable.CountToTransfer,
-                row.GetPriceFor(TradeAction.PlayerSells)
-            );
-        }
+        var result = row != null ? read(deal, row) : fallback;
         dialog.Close(doCloseSound: false);
         return result;
     }

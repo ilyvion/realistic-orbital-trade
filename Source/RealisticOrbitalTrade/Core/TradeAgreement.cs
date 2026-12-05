@@ -1135,18 +1135,45 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     internal float RenegotiatedSaleValue(Tradeable tradeable, int count)
     {
         var currentPrice = tradeable.GetPriceFor(TradeAction.PlayerSells);
-        var agreedCount = 0;
-        var agreedValue = 0f;
-        foreach (var thing in tradeable.thingsColony.Distinct().Where(t => !t.Destroyed))
-        {
-            var soldCount = SoldCountOf(thing);
-            agreedCount += soldCount;
-            agreedValue += soldCount * (SoldUnitPriceOf(thing) ?? currentPrice);
-        }
-
+        var (agreedCount, agreedValue) = AgreedSaleOf(tradeable, currentPrice);
         var atAgreedPrice = Math.Min(count, agreedCount);
         var agreedPart = atAgreedPrice == 0 ? 0f : atAgreedPrice * agreedValue / agreedCount;
         return agreedPart + ((count - atAgreedPrice) * currentPrice);
+    }
+
+    /// <summary>
+    /// How many units of <paramref name="tradeable"/> are already sold, and the silver they were
+    /// sold for; a unit of unknown sale price counts at <paramref name="currentPrice"/>.
+    /// </summary>
+    private (int count, float value) AgreedSaleOf(Tradeable tradeable, float currentPrice)
+    {
+        var count = 0;
+        var value = 0f;
+        foreach (var thing in tradeable.thingsColony.Distinct().Where(t => !t.Destroyed))
+        {
+            var soldCount = SoldCountOf(thing);
+            count += soldCount;
+            value += soldCount * (SoldUnitPriceOf(thing) ?? currentPrice);
+        }
+        return (count, value);
+    }
+
+    /// <summary>
+    /// The line the sell price tooltip of <paramref name="tradeable"/> adds in a renegotiation
+    /// about the units already sold and the average price they were sold for, or null if none
+    /// are.
+    /// </summary>
+    internal string? AgreedPriceTooltip(Tradeable tradeable)
+    {
+        var (count, value) = AgreedSaleOf(
+            tradeable,
+            tradeable.GetPriceFor(TradeAction.PlayerSells)
+        );
+        return count == 0
+            ? null
+            : "RealisticOrbitalTrade.AgreedPriceTooltip"
+                .Translate(count, (value / count).ToStringMoney())
+                .Resolve();
     }
 
     /// <summary>

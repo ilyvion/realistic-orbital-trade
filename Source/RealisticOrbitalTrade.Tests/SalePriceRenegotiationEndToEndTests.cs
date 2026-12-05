@@ -100,4 +100,84 @@ internal sealed class SalePriceRenegotiationEndToEndTests
             "The spare pistol isn't paid its own price"
         );
     }
+
+    private static string SellPriceTooltipInRenegotiationOf(TradeScene scene, Thing rowThing) =>
+        scene.ReadRenegotiatedRowOf(
+            rowThing,
+            "",
+            (_, row) => row.GetPriceTooltip(TradeAction.PlayerSells)
+        );
+
+    private static string AgreedLine(int count, float unitPrice) =>
+        "RealisticOrbitalTrade.AgreedPriceTooltip"
+            .Translate(count, unitPrice.ToStringMoney())
+            .Resolve();
+
+    // Regression guard: the price tooltip of a renegotiated row only showed the current price, so a
+    // damaged sold item looked to refund less than taking it off the sale gives back.
+    [Test]
+    public static IEnumerator ThePriceTooltipShowsTheAgreedPriceOfADamagedSoldItem()
+    {
+        using var scene = NewScene();
+        yield return SellPistols(scene, 1);
+        var unitPrice = SoldUnitPrice(scene);
+        var pistol = SoldPistols(scene).Single();
+        pistol.HitPoints = pistol.MaxHitPoints * 7 / 10;
+
+        var tooltip = SellPriceTooltipInRenegotiationOf(scene, pistol);
+
+        Expect.IsTrue(
+            tooltip.Contains(AgreedLine(1, unitPrice), StringComparison.Ordinal),
+            $"The tooltip doesn't show the agreed price:\n{tooltip}"
+        );
+    }
+
+    [Test]
+    public static IEnumerator ThePriceTooltipCountsOnlyTheSoldUnitsOfAMixedRow()
+    {
+        using var scene = NewScene();
+        yield return SellPistols(scene, 1);
+        var unitPrice = SoldUnitPrice(scene);
+        var sold = SoldPistols(scene).Single();
+        sold.HitPoints = sold.MaxHitPoints / 2;
+        scene.PlaceOnMap(Pistol, 1);
+        var spare = scene.Map.listerThings.ThingsOfDef(Pistol).Single(pistol => pistol != sold);
+        spare.HitPoints = sold.HitPoints;
+
+        var tooltip = SellPriceTooltipInRenegotiationOf(scene, spare);
+
+        Expect.IsTrue(
+            tooltip.Contains(AgreedLine(1, unitPrice), StringComparison.Ordinal),
+            $"The tooltip doesn't show the one sold pistol's agreed price:\n{tooltip}"
+        );
+    }
+
+    [Test]
+    public static IEnumerator ThePriceTooltipOfARowWithNothingSoldHasNoAgreedPrice()
+    {
+        using var scene = NewScene();
+        yield return SellPistols(scene, 1);
+        var sold = SoldPistols(scene).Single();
+        scene.PlaceOnMap(Pistol, 1);
+        var unsold = scene.Map.listerThings.ThingsOfDef(Pistol).Single(pistol => pistol != sold);
+        // Far enough from the sold pistol's condition to get a row of its own.
+        unsold.HitPoints = unsold.MaxHitPoints / 5;
+
+        var (tooltip, finalPrice) = scene.ReadRenegotiatedRowOf(
+            unsold,
+            ("", ""),
+            (_, row) =>
+                (
+                    row.GetPriceTooltip(TradeAction.PlayerSells),
+                    "FinalPrice".Translate().Resolve()
+                        + ": "
+                        + row.GetPriceFor(TradeAction.PlayerSells).ToStringMoney()
+                )
+        );
+
+        Expect.IsTrue(
+            tooltip.EndsWith(finalPrice, StringComparison.Ordinal),
+            $"The tooltip of a row with nothing sold was changed:\n{tooltip}"
+        );
+    }
 }

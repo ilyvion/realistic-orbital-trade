@@ -119,5 +119,6 @@
     <RealisticOrbitalTrade.RenegotiationLostItemsNoCurrencyChangeText>Because your colony lost these items before they could be delivered:\n\n{0}\n\nThe trade's value became imbalanced as a result. Review the deal before accepting.</RealisticOrbitalTrade.RenegotiationLostItemsNoCurrencyChangeText>
     <RealisticOrbitalTrade.MaxPayableSilverLabel>silver already loaded</RealisticOrbitalTrade.MaxPayableSilverLabel>
     <RealisticOrbitalTrade.MaxPayableSilverTip>The trader is leaving before the shuttle finished loading, so this is capped: you can't pay more silver than what's already been loaded onto it, no matter how much you have in storage. Reduce what you're buying if the currency row above needs more than this.</RealisticOrbitalTrade.MaxPayableSilverTip>
+    <RealisticOrbitalTrade.AgreedPriceTooltip>Already sold: {0}, at the agreed price of {1} each on average. Taking them off the sale gives that back to the trader. Selling more earns the final price above.</RealisticOrbitalTrade.AgreedPriceTooltip>
     <RealisticOrbitalTrade.ConfirmDepartureRenegotiationCancel>Closing this without accepting will fail the trade and unload the shuttle. Are you sure?</RealisticOrbitalTrade.ConfirmDepartureRenegotiationCancel>
 </LanguageData>
