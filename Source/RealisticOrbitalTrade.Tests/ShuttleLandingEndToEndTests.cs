@@ -18,12 +18,15 @@ internal sealed class ShuttleLandingEndToEndTests
         var steel = RimWorld.ThingDefOf.Steel;
         using var scene = new TradeScene(Find.CurrentMap);
         scene.PlaceOnMap(steel, SteelToSell);
+        // Colonists only load the goods moved aside if they're still in the home area.
+        scene.ReserveLandingSpotsWithRoomForWalls(1);
 
         yield return scene.SellAndTickSinglyUntil(
             steel,
             SteelToSell,
             () => LandingShuttle(scene, isToTrader: true) != null
         );
+        TradeScene.ExpectShuttlesLandedOnReservedSpots();
         var stack = scene.Map.listerThings.ThingsOfDef(steel).Single();
         var landing = LandingShuttle(scene, isToTrader: true)!;
         stack.DeSpawn();

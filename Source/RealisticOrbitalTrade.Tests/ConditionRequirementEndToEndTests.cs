@@ -94,6 +94,59 @@ internal sealed class ConditionRequirementEndToEndTests
         ExpectOnlyRequired(scene, survivor);
     }
 
+    // Puts an unsold pistol in this condition on the map.
+    private static Thing PlaceSpare(TradeScene scene, int hitPoints)
+    {
+        var before = scene.Map.listerThings.ThingsOfDef(Pistol).ToList();
+        scene.PlaceOnMap(Pistol, 1, new IntVec3(6, 0, 0));
+        var spare = scene.Map.listerThings.ThingsOfDef(Pistol).Single(p => !before.Contains(p));
+        spare.HitPoints = hitPoints;
+        return spare;
+    }
+
+    // Regression guard: an item destroyed by damage matched no requirement in its final condition,
+    // so spare stock was never considered and the player had to renegotiate.
+    [Test]
+    public static IEnumerator ASpareInTheSameConditionStandsInForAnItemDestroyedByDamage()
+    {
+        using var scene = new TradeScene(Find.CurrentMap, traderKind: "Orbital_CombatSupplier");
+        Thing burned = null!;
+        Thing survivor = null!;
+        yield return SellTwoConditions(scene, (last, other) => (burned, survivor) = (last, other));
+        var agreement = scene.TradeAgreement!;
+        var spare = PlaceSpare(scene, burned.HitPoints);
+
+        DestroyByDamage(burned);
+
+        Expect.IsFalse(agreement.RenegotiationRequired, "The spare didn't stand in for the loss");
+        Expect.IsEmpty(agreement.lostSoldItems);
+        Expect.AreEqual(2, agreement.thingsSoldToTrader.Count);
+        Expect.IsTrue(agreement.thingsSoldToTrader.Any(sold => sold.thing == spare));
+        Expect.IsTrue(agreement.thingsSoldToTrader.Any(sold => sold.thing == survivor));
+        Expect.AreEqual(1, agreement.ReservedCountFor(spare), "The spare isn't protected");
+        var required = scene.ToTraderShuttles.SelectMany(RequiredBy).ToList();
+        Expect.AreEqual(2, required.Count, "A covered loss changed required cargo");
+    }
+
+    // The surviving item already fills the requirement the spare matches, so the shuttle would
+    // wait for the destroyed item if the spare stood in for it.
+    [Test]
+    public static IEnumerator ASpareInTheOtherItemsConditionCannotStandIn()
+    {
+        using var scene = new TradeScene(Find.CurrentMap, traderKind: "Orbital_CombatSupplier");
+        Thing burned = null!;
+        Thing survivor = null!;
+        yield return SellTwoConditions(scene, (last, other) => (burned, survivor) = (last, other));
+        var agreement = scene.TradeAgreement!;
+        var spare = PlaceSpare(scene, survivor.HitPoints);
+
+        DestroyByDamage(burned);
+
+        Expect.IsTrue(agreement.RenegotiationRequired, "A real shortage went unreported");
+        Expect.IsFalse(agreement.thingsSoldToTrader.Any(sold => sold.thing == spare));
+        ExpectOnlyRequired(scene, survivor);
+    }
+
     [Test]
     public static IEnumerator RenegotiatingADamagedItemAwayKeepsTheRequirementOfTheOther()
     {

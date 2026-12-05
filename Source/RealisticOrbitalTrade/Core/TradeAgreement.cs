@@ -847,6 +847,10 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                         (ship, StillToLoadOnto(ship, thing, sameGoods))
                     ),
                 ];
+                var specificCargo = SpecificCargoStillToLoad(
+                    thing,
+                    [.. stillToLoad.Select(s => s.ship)]
+                );
                 var droppedCargo = DroppedCargoLeftInColony(sameGoods);
                 var uncoveredCount = Math.Max(
                     0,
@@ -862,9 +866,12 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                 // stock, which happens because hauling treats same-def stacks as fungible (see
                 // ReconcileReservation). A substitute leaves required cargo untouched too, since
                 // its count was already covered by it, see TrySubstituteFor.
-                if (lostCount > 0 && !TrySubstituteFor(thing, lostCount, uncoveredCount))
+                if (
+                    lostCount > 0
+                    && !TrySubstituteFor(thing, lostCount, uncoveredCount, specificCargo)
+                )
                 {
-                    ReduceRequiredCargoStillToLoad(thing, stillToLoad, lostCount);
+                    ReduceRequiredCargoStillToLoad(thing, stillToLoad, specificCargo, lostCount);
                     actualShortfall = true;
                     lostItem = LostTradeItemRecord.ForThing(thing, lostCount);
                 }
@@ -1112,16 +1119,19 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     /// <summary>
     /// Takes <paramref name="count"/> units off the shuttles' required cargo, each shuttle giving
     /// up no more than it has still to load, so required cargo never drops below what's aboard.
+    /// <paramref name="specificCargo"/> is what <see cref="SpecificCargoStillToLoad"/> gives for the
+    /// same shuttles.
     /// </summary>
-    private void ReduceRequiredCargoStillToLoad(
+    private static void ReduceRequiredCargoStillToLoad(
         Thing thing,
         List<(TransportShip ship, int count)> stillToLoad,
+        List<SpecificCargoToLoad> specificCargo,
         int count
     )
     {
         if (thing.HasRequirements())
         {
-            ReduceSpecificCargoStillToLoad(thing, stillToLoad, count);
+            ReduceSpecificCargoStillToLoad(stillToLoad, specificCargo, count);
             return;
         }
 
@@ -1159,52 +1169,49 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     }
 
     /// <summary>
-    /// <see cref="ReduceRequiredCargoStillToLoad"/> for goods with requirements. A thing's current
-    /// condition can't tell which entry it was sold under once it's damaged or destroyed, so
-    /// entries that the rest of the sale can't fill are reduced first, on whichever shuttle has
-    /// them.
+    /// The required-cargo entries <paramref name="thing"/> can have been sold under, with how much
+    /// of each the rest of the sale leaves to fill. Empty for goods without requirements.
     /// </summary>
-    private void ReduceSpecificCargoStillToLoad(
+    private List<SpecificCargoToLoad> SpecificCargoStillToLoad(
         Thing thing,
-        List<(TransportShip ship, int count)> stillToLoad,
-        int count
+        List<TransportShip> ships
     )
     {
+        if (!thing.HasRequirements())
+        {
+            return [];
+        }
+
         var isRequirement = IsRequirementFor(thing);
         var sameGoods = SameGoodsAs(thing);
-        var leftOnShip = stillToLoad.Select(s => s.count).ToArray();
-        var requiredByShip = stillToLoad
-            .Select(s => s.ship.shipThing.TryGetComp<CompTradeShuttle>().requiredSpecificItems)
-            .ToList();
 
         List<SpecificCargoToLoad> cargo = [];
-        for (var i = 0; i < stillToLoad.Count; i++)
+        for (var i = 0; i < ships.Count; i++)
         {
-            var required = requiredByShip[i];
+            var required = ships[i].shipThing.TryGetComp<CompTradeShuttle>().requiredSpecificItems;
             var remaining = CompTradeShuttle.ComputeRemaining(
                 required,
-                stillToLoad[i].ship.TransporterComp.innerContainer
+                ships[i].TransporterComp.innerContainer
             );
             cargo.AddRange(
                 required.Select((entry, j) => new SpecificCargoToLoad(i, entry, remaining[j].count))
             );
         }
 
-        for (var i = 0; i < stillToLoad.Count; i++)
+        for (var i = 0; i < ships.Count; i++)
         {
-            var ship = stillToLoad[i].ship;
-            if (ship.shipThing.Map is not { } map)
+            if (ships[i].shipThing.Map is not { } map)
             {
                 continue;
             }
             var ownCargo = cargo.Where(c => c.ShipIndex == i).ToList();
             foreach (
                 var carried in Utils
-                    .ThingsCarriedTowardTransporter(ship.TransporterComp, map)
+                    .ThingsCarriedTowardTransporter(ships[i].TransporterComp, map)
                     .Where(carried => carried != thing)
             )
             {
-                CoverCargo(ownCargo, carried, carried.stackCount);
+                _ = CoverCargo(ownCargo, carried, carried.stackCount);
             }
         }
 
@@ -1215,16 +1222,31 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                 .Concat(DroppedCargoLeftInColony(sameGoods))
         )
         {
-            CoverCargo(lastShipFirst, stack, stackCount);
+            _ = CoverCargo(lastShipFirst, stack, stackCount);
         }
 
-        var reducible = cargo.Where(c => isRequirement(c.Entry)).ToList();
+        return [.. cargo.Where(c => isRequirement(c.Entry))];
+    }
+
+    /// <summary>
+    /// <see cref="ReduceRequiredCargoStillToLoad"/> for goods with requirements. A thing's current
+    /// condition can't tell which entry it was sold under once it's damaged or destroyed, so
+    /// entries that the rest of the sale can't fill are reduced first, on whichever shuttle has
+    /// them.
+    /// </summary>
+    private static void ReduceSpecificCargoStillToLoad(
+        List<(TransportShip ship, int count)> stillToLoad,
+        List<SpecificCargoToLoad> specificCargo,
+        int count
+    )
+    {
+        var leftOnShip = stillToLoad.Select(s => s.count).ToArray();
         takeOff(c => c.Uncovered);
         takeOff(c => c.BeyondAboard);
 
         void takeOff(Func<SpecificCargoToLoad, int> available)
         {
-            foreach (var item in reducible)
+            foreach (var item in specificCargo)
             {
                 var take = Math.Min(Math.Min(count, leftOnShip[item.ShipIndex]), available(item));
                 if (take <= 0)
@@ -1235,7 +1257,9 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                 leftOnShip[item.ShipIndex] -= take;
                 item.BeyondAboard -= take;
                 _ = ThingDefCountWithRequirements.TryReduceRequiredCount(
-                    requiredByShip[item.ShipIndex],
+                    stillToLoad[item.ShipIndex]
+                        .ship.shipThing.TryGetComp<CompTradeShuttle>()
+                        .requiredSpecificItems,
                     entry => entry == item.Entry,
                     ref take
                 );
@@ -1245,20 +1269,22 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
 
     /// <summary>
     /// Counts <paramref name="count"/> units of <paramref name="stock"/> towards the entries it
-    /// fills, the closest in condition first.
+    /// fills, the closest in condition first. Returns how many of them were needed.
     /// </summary>
-    private static void CoverCargo(List<SpecificCargoToLoad> cargo, Thing stock, int count)
+    private static int CoverCargo(List<SpecificCargoToLoad> cargo, Thing stock, int count)
     {
+        var covered = 0;
         foreach (
             var item in cargo
                 .Where(c => c.Uncovered > 0 && c.Entry.Matches(stock))
                 .OrderBy(c => c.Entry.HitPointsDrift(stock))
         )
         {
-            var take = Math.Min(count, item.Uncovered);
+            var take = Math.Min(count - covered, item.Uncovered);
             item.Uncovered -= take;
-            count -= take;
+            covered += take;
         }
+        return covered;
     }
 
     // Fungible required cargo (plain stackables, or quality/health-tracked items matched by
@@ -1284,8 +1310,14 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     //
     // Spare stock has to cover all of uncoveredCount, the need before it's capped at the lost
     // stack's count, since goods the colony already holds for other sold stacks can't also stand in.
-    // Only lostCount units are recorded as sold.
-    private bool TrySubstituteFor(Thing thing, int lostCount, int uncoveredCount)
+    // Only lostCount units are recorded as sold. For goods with requirements, the need is what
+    // specificCargo leaves uncovered, so a spare has to match the condition that's missing.
+    private bool TrySubstituteFor(
+        Thing thing,
+        int lostCount,
+        int uncoveredCount,
+        List<SpecificCargoToLoad> specificCargo
+    )
     {
         var shuttle = FirstSpawnedToTraderShuttle;
         var map = shuttle?.Map ?? tradeShip.Map;
@@ -1311,7 +1343,11 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         var allocation = AllocateSubstitutes(
             thing,
             uncoveredCount,
-            [.. ToTraderTradeShuttleComps.SelectMany(comp => comp.requiredSpecificItems)],
+            [
+                .. specificCargo
+                    .Where(item => item.Uncovered > 0)
+                    .Select(item => item.Entry.WithCount(item.Uncovered)),
+            ],
             [.. ToTraderTransportShips.SelectMany(ship => ship.ShuttleComp.requiredItems)],
             sendableItems
         );
@@ -1337,57 +1373,66 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     }
 
     /// <summary>
-    /// Picks replacement stack(s) from <paramref name="sendableItems"/> to cover
-    /// <paramref name="lostCount"/> units of <paramref name="thing"/>'s fungibility bucket (see
-    /// <see cref="TrySubstituteFor"/>), greedily taking from each candidate's spare (unreserved)
-    /// count - skipping <paramref name="thing"/> itself, whose stackCount is already zeroed by the
-    /// time this runs - until covered. Returns <see langword="null"/> if no matching required-cargo
-    /// entry exists or the matching spare stock isn't enough to cover the loss.
+    /// Picks replacement stack(s) from <paramref name="sendableItems"/> for <paramref name="thing"/>
+    /// (see <see cref="TrySubstituteFor"/>), greedily taking from each candidate's spare
+    /// (unreserved) count - skipping <paramref name="thing"/> itself, whose stackCount is already
+    /// zeroed by the time this runs. Goods with requirements have to fill every entry of
+    /// <paramref name="uncoveredRequirements"/>, others <paramref name="uncoveredCount"/> units of
+    /// the same def. Returns <see langword="null"/> if nothing requires the goods or the matching
+    /// spare stock isn't enough.
     /// </summary>
     internal static List<(Thing candidate, int count)>? AllocateSubstitutes(
         Thing thing,
-        int lostCount,
-        List<ThingDefCountWithRequirements> requiredSpecificItems,
+        int uncoveredCount,
+        List<ThingDefCountWithRequirements> uncoveredRequirements,
         List<ThingDefCount> requiredItems,
         IEnumerable<(Thing candidate, int spareCount)> sendableItems
     )
     {
-        Func<Thing, bool> matches;
+        int remaining;
+        Func<Thing, int, int> cover;
         if (thing.HasRequirements())
         {
-            var requiredItem = requiredSpecificItems.FirstOrDefault(t => t.Matches(thing));
-            if (requiredItem == null)
-            {
-                return null;
-            }
-            matches = requiredItem.Matches;
+            List<SpecificCargoToLoad> cargo =
+            [
+                .. uncoveredRequirements.Select(entry => new SpecificCargoToLoad(
+                    0,
+                    entry,
+                    entry.count
+                )),
+            ];
+            remaining = cargo.Sum(item => item.Uncovered);
+            cover = (candidate, spareCount) => CoverCargo(cargo, candidate, spareCount);
         }
         else
         {
-            var requiredGeneric = requiredItems.FirstOrDefault(t => t.ThingDef == thing.def);
-            if (requiredGeneric == null)
-            {
-                return null;
-            }
-            matches = candidate => candidate.def == thing.def;
+            remaining = requiredItems.Any(t => t.ThingDef == thing.def) ? uncoveredCount : 0;
+            cover = (candidate, spareCount) =>
+                candidate.def == thing.def ? Math.Min(spareCount, remaining) : 0;
+        }
+        if (remaining <= 0)
+        {
+            return null;
         }
 
         List<(Thing candidate, int count)> allocation = [];
-        var remaining = lostCount;
         foreach (var (candidate, spareCount) in sendableItems)
         {
             if (remaining <= 0)
             {
                 break;
             }
-            if (candidate == thing || spareCount <= 0 || !matches(candidate))
+            if (candidate == thing || spareCount <= 0)
             {
                 continue;
             }
 
-            var take = Math.Min(spareCount, remaining);
-            allocation.Add((candidate, take));
-            remaining -= take;
+            var take = cover(candidate, spareCount);
+            if (take > 0)
+            {
+                allocation.Add((candidate, take));
+                remaining -= take;
+            }
         }
 
         return remaining <= 0 ? allocation : null;
@@ -1409,7 +1454,12 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             .. ships.Select(ship => (ship, RequiredBeyondAboard(ship, thing))),
         ];
         var takenFromYetToLoad = Math.Min(leftToTakeOff, yetToLoad.Sum(s => s.count));
-        ReduceRequiredCargoStillToLoad(thing, yetToLoad, takenFromYetToLoad);
+        ReduceRequiredCargoStillToLoad(
+            thing,
+            yetToLoad,
+            SpecificCargoStillToLoad(thing, ships),
+            takenFromYetToLoad
+        );
         leftToTakeOff -= takenFromYetToLoad;
         var reduced = takenFromYetToLoad > 0;
 
