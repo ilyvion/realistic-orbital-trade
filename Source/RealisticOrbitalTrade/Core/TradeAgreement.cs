@@ -89,6 +89,8 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         }
 
         var rowThing = MinifiedFormOf(tradeable.AnyThing);
+        // A row groups items further apart in condition than one requirement allows.
+        List<Thing> rowThings = [.. tradeable.thingsColony.Select(MinifiedFormOf)];
         var needed = 0;
         foreach (
             var ship in ToTraderTransportShips.Where(ship => ship.shipThing is { Destroyed: false })
@@ -103,7 +105,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             {
                 remaining += CompTradeShuttle
                     .ComputeRemaining(tradeShuttle.requiredSpecificItems, loaded)
-                    .Where(item => item.Matches(rowThing))
+                    .Where(item => rowThings.Any(item.Matches))
                     .Sum(item => item.count);
             }
             if (ship.shipThing.Map is { } map)

@@ -147,6 +147,41 @@ internal sealed class ConditionRequirementEndToEndTests
         ExpectOnlyRequired(scene, survivor);
     }
 
+    // Regression guard: a row's need was counted from its first item's requirement only, so items
+    // in the same row but another requirement's condition lost their protection.
+    [Test]
+    public static IEnumerator ItemsOfOneRowSoldUnderSeparateRequirementsStayProtected()
+    {
+        using var scene = new TradeScene(Find.CurrentMap, traderKind: "Orbital_CombatSupplier");
+        scene.StopColonistsHauling();
+        scene.PlaceOnMap(Pistol, 2);
+        var pistols = scene.Map.listerThings.ThingsOfDef(Pistol).ToList();
+        // Close enough for vanilla to trade them in one row, too far apart for one requirement.
+        pistols[1].HitPoints = pistols[0].HitPoints - 8;
+        yield return scene.SellAndWaitForLanding(Pistol, 2);
+        var agreement = scene.TradeAgreement!;
+        Expect.AreEqual(
+            2,
+            scene.ToTraderShuttles.SelectMany(RequiredBy).Count(),
+            "The pistols don't have a requirement each"
+        );
+
+        foreach (var first in pistols)
+        {
+            var row = new Tradeable();
+            row.AddThing(first, Transactor.Colony);
+            row.AddThing(pistols.Single(pistol => pistol != first), Transactor.Colony);
+            Expect.AreEqual(2, agreement.StillNeededFromColony(row), "A pistol isn't needed");
+        }
+
+        agreement.ReleaseReservationsBeyondNeed();
+
+        foreach (var pistol in pistols)
+        {
+            Expect.AreEqual(1, agreement.ReservedCountFor(pistol), "A sold pistol was released");
+        }
+    }
+
     [Test]
     public static IEnumerator RenegotiatingADamagedItemAwayKeepsTheRequirementOfTheOther()
     {
