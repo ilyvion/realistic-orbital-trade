@@ -306,6 +306,15 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     public bool tradePausesDepartureTimer;
     public bool deliverItemsViaDropPod;
 
+    /// <summary>How many haul helpers were bought, and what each cost.</summary>
+    public int haulHelperCount;
+    public float haulHelperUnitPrice;
+
+    /// <summary>Set once the haul helpers have come down with the first to-trader shuttle.</summary>
+    public bool haulHelpersDeployed;
+
+    public List<Pawn> haulHelpers = [];
+
     public IThingHolder ParentHolder => tradeShip.Map;
 
     public List<Tradeable> AllTradeables
@@ -431,7 +440,18 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             }
             tradeable.ForceTo(tradeable.CountToTransfer - 1);
         }
+        if (haulHelperCount > 0 && !tradeables.Any(t => t is Tradeable_HaulHelpers))
+        {
+            tradeables.Add(Tradeable_HaulHelpers.Agreed(haulHelperCount, haulHelperUnitPrice));
+        }
     }
+
+    /// <summary>
+    /// Whether a haul helper of this trade can still board <paramref name="shuttle"/>, which then
+    /// waits for it.
+    /// </summary>
+    internal bool HaulHelpersStillAshore(Thing shuttle) =>
+        haulHelpers.Any(pawn => HaulHelpers.HaulHelperUtility.CanBoard(pawn, this, shuttle));
 
     /// <summary>
     /// Force-reduces every sold-to-trader <paramref name="tradeables"/> entry (negative
@@ -630,6 +650,20 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         Scribe_Values.Look(ref toTraderShuttlesLoadedSignal, "toTraderShuttlesLoadedSignal");
 
         Scribe_Deep.Look(ref tradeDeliveryMethod, "tradeDeliveryMethod");
+
+        Scribe_Values.Look(ref haulHelperCount, "haulHelperCount", 0);
+        Scribe_Values.Look(ref haulHelperUnitPrice, "haulHelperUnitPrice", 0f);
+        Scribe_Values.Look(ref haulHelpersDeployed, "haulHelpersDeployed", false);
+        if (Scribe.mode == LoadSaveMode.Saving)
+        {
+            _ = haulHelpers.RemoveAll(pawn => pawn == null || pawn.Destroyed);
+        }
+        Scribe_Collections.Look(ref haulHelpers, "haulHelpers", LookMode.Reference);
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+        {
+            haulHelpers ??= [];
+            _ = haulHelpers.RemoveAll(pawn => pawn == null);
+        }
 
 #pragma warning disable CS0612 // We still load it for backwards compatibility
         Scribe_References.Look(ref toPlayerTransportShip, "toPlayerTransportShip");
@@ -2628,7 +2662,9 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     /// count.
     /// </summary>
     internal static bool IsFullCancellation(List<Tradeable> newTradeables) =>
-        newTradeables.Where(t => !t.IsCurrency).Sum(t => Math.Abs(t.CountToTransfer)) == 0;
+        newTradeables
+            .Where(t => !t.IsCurrency && t is not Tradeable_HaulHelpers)
+            .Sum(t => Math.Abs(t.CountToTransfer)) == 0;
 
     /// <summary>
     /// The most silver the colony can still pay the trader during a departure renegotiation - like

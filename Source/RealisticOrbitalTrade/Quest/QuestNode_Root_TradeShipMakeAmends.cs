@@ -30,6 +30,10 @@ internal class QuestNode_Root_TradeShipMakeAmends : QuestNode
         );
         var compShuttle = shuttle.TryGetComp<CompShuttle>();
         compShuttle.requiredItems = thingsToReturn;
+        var prisonersToReturn = slate.Get<List<Pawn>>("prisonersToReturn") ?? [];
+        compShuttle.requiredPawns = [.. prisonersToReturn];
+        slate.Set("prisonersToReturnCount", prisonersToReturn.Count);
+        slate.Set("forHaulHelperOnly", slate.Get("forHaulHelperOnly", 0));
 
         var transportShip = quest
             .GenerateTransportShip(TransportShipDefOf.Ship_Shuttle, [], shuttle)
@@ -116,6 +120,7 @@ internal class QuestNode_Root_TradeShipMakeAmends : QuestNode
         );
 
         // What to do when the player has loaded the shuttle appropriately
+        _ = quest.ReturnHaulHelperPrisoners(shuttle, signalShuttleSentSatisfied);
         quest.Signal(
             signalShuttleSentSatisfied,
             () =>

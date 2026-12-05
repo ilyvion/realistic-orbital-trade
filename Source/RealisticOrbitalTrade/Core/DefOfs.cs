@@ -50,4 +50,20 @@ internal static class JobDefOf
         DefOfHelper.EnsureInitializedInCtor(typeof(JobDefOf));
     }
 }
+
+[DefOf]
+internal static class HaulHelperDefOf
+{
+    public static ThingDef ROT_HaulHelper;
+    public static FactionDef ROT_OrbitalTradersGuild;
+    public static PawnKindDef ROT_HaulHelperPawn;
+    public static Verse.AI.DutyDef ROT_HaulTradeGoods;
+    public static JobDef ROT_BoardTradeShuttle;
+    public static WorkGiverDef ROT_HaulMultipleToTransporter;
+
+    static HaulHelperDefOf()
+    {
+        DefOfHelper.EnsureInitializedInCtor(typeof(HaulHelperDefOf));
+    }
+}
 #pragma warning restore CS8618,CS0649

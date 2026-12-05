@@ -25,4 +25,9 @@
         <suspendable>false</suspendable>
         <dropThingBeforeJob>false</dropThingBeforeJob>
     </JobDef>
+    <JobDef>
+        <defName>ROT_BoardTradeShuttle</defName>
+        <driverClass>RealisticOrbitalTrade.HaulHelpers.JobDriver_BoardTradeShuttle</driverClass>
+        <reportString>boarding TargetA.</reportString>
+    </JobDef>
 </Defs>

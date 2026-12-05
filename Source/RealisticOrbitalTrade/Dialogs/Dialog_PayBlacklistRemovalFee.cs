@@ -18,6 +18,11 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
     private readonly List<ThingDefCountClass> _thingDefCounts;
     private readonly Dictionary<ThingDef, PayWith> _payForPartsWith = [];
 
+    // A blacklisting from before its reason was recorded was for destroying a shuttle.
+    private readonly bool _forShuttle;
+    private readonly bool _forHaulHelper;
+    private readonly List<Pawn> _prisonersToReturn;
+
     private ThingDefCountClass? CurrentThing =>
         _thingDefCounts.FirstOrDefault(t => !_payForPartsWith.ContainsKey(t.thingDef));
     private IEnumerable<(ThingDefCountClass thingDefCount, PayWith payWith)> ThingDefPayments =>
@@ -36,15 +41,22 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
         _tradeShip = tradeShip;
         _negotiator = negotiator;
 
-        _thingDefCounts =
-        [
-            .. ThingDefOf.ROT_TradeShuttle.killedLeavings.Select(i =>
-            {
-                return i.thingDef == RwThingDefOf.ChunkSlagSteel
-                    ? new ThingDefCountClass(RwThingDefOf.Steel, i.count * 15)
-                    : i;
-            }),
-        ];
+        var gameComponent = RealisticOrbitalTradeGameComponent.Current;
+        _forHaulHelper = gameComponent.BlacklistedForHaulHelper;
+        _forShuttle = gameComponent.BlacklistedForShuttle || !_forHaulHelper;
+        _prisonersToReturn = HaulHelpers.HaulHelperUtility.PrisonersToReturn(tradeShip.Map);
+
+        _thingDefCounts = !_forShuttle
+            ? []
+            :
+            [
+                .. ThingDefOf.ROT_TradeShuttle.killedLeavings.Select(i =>
+                {
+                    return i.thingDef == RwThingDefOf.ChunkSlagSteel
+                        ? new ThingDefCountClass(RwThingDefOf.Steel, i.count * 15)
+                        : i;
+                }),
+            ];
 
         SetupNextText();
         SetupNextOptions();
@@ -90,7 +102,7 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
     private List<ThingDefCount> GetThingsToReturn()
     {
         var nominalFee = WealthUtility.PlayerWealth * 0.01f;
-        var totalSilver = LaborCost + nominalFee;
+        var totalSilver = (_forShuttle ? LaborCost : 0f) + nominalFee;
 
         List<(ThingDef thingDef, int count)> partsToReturn = [];
         foreach (var (thingDefCount, payWith) in ThingDefPayments)
@@ -137,14 +149,32 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
     {
         var nominalFee = WealthUtility.PlayerWealth * 0.01f;
 
-        var fixedCostsText =
-            "RealisticOrbitalTrade.LaborCost".Translate(LaborCost.ToStringMoney())
-            + "\n"
-            + "RealisticOrbitalTrade.NominalFeeCost".Translate(nominalFee.ToStringMoney());
-
-        curNode.text = new(
-            "RealisticOrbitalTrade.PayBlacklistRemovalFeeDialogText".Translate(fixedCostsText)
+        var fixedCostsText = "RealisticOrbitalTrade.NominalFeeCost".Translate(
+            nominalFee.ToStringMoney()
         );
+        if (_forShuttle)
+        {
+            fixedCostsText =
+                "RealisticOrbitalTrade.LaborCost".Translate(LaborCost.ToStringMoney())
+                + "\n"
+                + fixedCostsText;
+        }
+
+        var introKey =
+            _forShuttle && _forHaulHelper
+                ? "RealisticOrbitalTrade.PayBlacklistRemovalFeeDialogTextShuttleAndHaulHelper"
+            : _forHaulHelper ? "RealisticOrbitalTrade.PayBlacklistRemovalFeeDialogTextHaulHelper"
+            : "RealisticOrbitalTrade.PayBlacklistRemovalFeeDialogText";
+        curNode.text = new(introKey.Translate(fixedCostsText));
+
+        if (_prisonersToReturn.Count > 0)
+        {
+            curNode.text +=
+                "\n\n"
+                + "RealisticOrbitalTrade.ReturnArrestedHaulHelpers".Translate(
+                    _prisonersToReturn.Select(pawn => pawn.LabelShort).ToCommaList(true)
+                );
+        }
 
         var payments = ThingDefPayments.ToList();
         if (payments.Count > 0)
@@ -191,6 +221,8 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
                     {
                         Slate slate = new();
                         slate.Set("thingsToReturn", GetThingsToReturn());
+                        slate.Set("prisonersToReturn", _prisonersToReturn);
+                        slate.Set("forHaulHelperOnly", _forShuttle ? 0 : 1);
                         slate.Set("tradeShip", _tradeShip);
                         slate.Set(
                             "tradePausesDepartureTimer",

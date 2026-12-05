@@ -35,6 +35,23 @@ internal class RealisticOrbitalTradeGameComponent : GameComponent
         set => _standing = (int)value;
     }
 
+    /// <summary>Set once a haul helper has been arrested or killed; haul helpers are never offered again.</summary>
+    public bool HaulHelpersBanned;
+
+    /// <summary>Whether the current blacklisting includes destroying a trade shuttle.</summary>
+    public bool BlacklistedForShuttle;
+
+    /// <summary>Whether the current blacklisting includes arresting or killing a haul helper.</summary>
+    public bool BlacklistedForHaulHelper;
+
+    /// <summary>Whether the player has confirmed the warning about arresting a haul helper.</summary>
+    public bool HaulHelperArrestWarningConfirmed;
+
+    private List<Pawn> _arrestedHaulHelpers = [];
+
+    /// <summary>Haul helpers the colony has arrested and not yet returned.</summary>
+    public List<Pawn> ArrestedHaulHelpers => _arrestedHaulHelpers;
+
     private Quest? _amendsQuest;
 
     /// <summary>
@@ -140,6 +157,28 @@ internal class RealisticOrbitalTradeGameComponent : GameComponent
         Scribe_Collections.Look(ref _tradeAgreements, "tradeAgreements", LookMode.Deep);
         Scribe_Values.Look(ref _standing, "standing");
         Scribe_References.Look(ref _amendsQuest, "amendsQuest");
+        Scribe_Values.Look(ref HaulHelpersBanned, "haulHelpersBanned", false);
+        Scribe_Values.Look(ref BlacklistedForShuttle, "blacklistedForShuttle", false);
+        Scribe_Values.Look(ref BlacklistedForHaulHelper, "blacklistedForHaulHelper", false);
+        Scribe_Values.Look(
+            ref HaulHelperArrestWarningConfirmed,
+            "haulHelperArrestWarningConfirmed",
+            false
+        );
+        if (Scribe.mode == LoadSaveMode.Saving)
+        {
+            _ = _arrestedHaulHelpers.RemoveAll(pawn => pawn == null || pawn.Destroyed);
+        }
+        Scribe_Collections.Look(
+            ref _arrestedHaulHelpers,
+            "arrestedHaulHelpers",
+            LookMode.Reference
+        );
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+        {
+            _arrestedHaulHelpers ??= [];
+            _ = _arrestedHaulHelpers.RemoveAll(pawn => pawn == null);
+        }
 
         ExposeDataExtra?.Invoke();
 

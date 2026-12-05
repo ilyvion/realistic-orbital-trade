@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+    <PawnKindDef>
+        <defName>ROT_HaulHelperPawn</defName>
+        <label>haul helper</label>
+        <race>Human</race>
+        <combatPower>30</combatPower>
+        <isFighter>false</isFighter>
+        <invNutrition>0</invNutrition>
+        <itemQuality>Normal</itemQuality>
+        <gearHealthRange>0.7~1</gearHealthRange>
+        <apparelMoney>400~800</apparelMoney>
+        <apparelTags>
+            <li>IndustrialBasic</li>
+            <li>IndustrialAdvanced</li>
+        </apparelTags>
+        <weaponMoney>0~0</weaponMoney>
+        <techHediffsChance>0</techHediffsChance>
+        <initialWillRange>1~3</initialWillRange>
+        <initialResistanceRange>12~19</initialResistanceRange>
+    </PawnKindDef>
+</Defs>

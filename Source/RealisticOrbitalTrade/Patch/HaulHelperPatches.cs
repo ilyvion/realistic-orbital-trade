@@ -1,0 +1,106 @@
+using RealisticOrbitalTrade.HaulHelpers;
+using Verse.AI;
+
+namespace RealisticOrbitalTrade.Patch;
+
+/// <summary>Arresting a haul helper blacklists the colony; see <see cref="HaulHelperUtility.Notify_Offense"/>.</summary>
+[HarmonyPatch(typeof(Pawn_GuestTracker), nameof(Pawn_GuestTracker.CapturedBy))]
+internal static class Rimworld_Pawn_GuestTracker_CapturedBy
+{
+    private static void Postfix(Pawn ___pawn, Faction by)
+    {
+        if (by == Faction.OfPlayer && HaulHelperUtility.IsHaulHelper(___pawn))
+        {
+            HaulHelperUtility.Notify_Offense(___pawn, true);
+        }
+    }
+}
+
+/// <summary>
+/// Killing a haul helper blacklists the colony. A helper dying as the colony's prisoner already
+/// got it blacklisted when arrested.
+/// </summary>
+[HarmonyPatch(typeof(Pawn), nameof(Pawn.Kill))]
+internal static class Rimworld_Pawn_Kill
+{
+    private static void Prefix(Pawn __instance, DamageInfo? dinfo)
+    {
+        if (
+            !__instance.Dead
+            && HaulHelperUtility.IsHaulHelper(__instance)
+            && !__instance.IsPrisonerOfColony
+            && IsKilledByColony(dinfo)
+        )
+        {
+            HaulHelperUtility.Notify_Offense(__instance, false);
+        }
+    }
+
+    internal static bool IsKilledByColony(DamageInfo? dinfo) =>
+        dinfo?.Instigator?.Faction is { IsPlayer: true };
+}
+
+/// <summary>
+/// Asks the player to confirm the first order to arrest or capture a haul helper, since doing so
+/// blacklists the colony.
+/// </summary>
+[HarmonyPatch(typeof(Pawn_JobTracker), nameof(Pawn_JobTracker.TryTakeOrderedJob))]
+internal static class Rimworld_Pawn_JobTracker_TryTakeOrderedJob_ConfirmHaulHelperArrest
+{
+    private static bool Prefix(
+        Pawn ___pawn,
+        Job job,
+        JobTag? tag,
+        bool requestQueueing,
+        ref bool __result
+    )
+    {
+        if (!NeedsArrestConfirmation(job))
+        {
+            return true;
+        }
+
+        var target = (Pawn)job.targetA.Thing;
+        Find.WindowStack.Add(
+            Dialog_MessageBox.CreateConfirmation(
+                "RealisticOrbitalTrade.ConfirmArrestHaulHelper".Translate(target.Named("PAWN")),
+                () =>
+                {
+                    RealisticOrbitalTradeGameComponent.Current.HaulHelperArrestWarningConfirmed =
+                        true;
+                    _ = ___pawn.jobs.TryTakeOrderedJob(job, tag, requestQueueing);
+                },
+                destructive: true
+            )
+        );
+        __result = false;
+        return false;
+    }
+
+    internal static bool NeedsArrestConfirmation(Job job) =>
+        (job.def == RimWorld.JobDefOf.Arrest || job.def == RimWorld.JobDefOf.Capture)
+        && job.targetA.Thing is Pawn target
+        && HaulHelperUtility.IsHaulHelper(target)
+        && !target.IsPrisonerOfColony
+        && !RealisticOrbitalTradeGameComponent.Current.HaulHelperArrestWarningConfirmed;
+}
+
+/// <summary>
+/// Haul helpers leave alone what the colony has forbidden, like colonists do; pawns of other
+/// factions otherwise ignore forbidding.
+/// </summary>
+[HarmonyPatch(
+    typeof(ForbidUtility),
+    nameof(ForbidUtility.IsForbidden),
+    [typeof(Thing), typeof(Pawn)]
+)]
+internal static class Rimworld_ForbidUtility_IsForbidden
+{
+    private static void Postfix(Thing t, Pawn pawn, ref bool __result)
+    {
+        if (!__result && HaulHelperUtility.IsHaulHelper(pawn) && t.IsForbidden(Faction.OfPlayer))
+        {
+            __result = true;
+        }
+    }
+}

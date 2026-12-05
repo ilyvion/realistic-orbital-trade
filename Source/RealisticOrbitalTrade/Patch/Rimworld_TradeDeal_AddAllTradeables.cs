@@ -6,7 +6,8 @@ namespace RealisticOrbitalTrade.Patch;
 /// <c>AddAllTradeables</c> already found sellable/buyable. The merge is a no-op for a brand-new
 /// trade, since <see cref="TradeAgreement.tradeDeliveryMethod"/> stays <see langword="null"/> until
 /// a deal has already gone through <see cref="Quests.QuestNode_Root_TradeShipTransportShip"/> -
-/// exactly when renegotiation becomes possible. Either way, colony stock committed to any other
+/// exactly when renegotiation becomes possible; a new trade offers haul helpers instead (see
+/// <see cref="Tradeable_HaulHelpers"/>). Either way, colony stock committed to any other
 /// active trade agreement is then taken out of the deal, so it can't be sold twice.
 /// </summary>
 [HarmonyPatch(typeof(TradeDeal), "AddAllTradeables")]
@@ -30,6 +31,17 @@ internal static class Rimworld_TradeDeal_AddAllTradeables
             }
 
             tradeAgreement.MergeAgreedTradeablesInto(__instance.AllTradeables);
+        }
+        else if (
+            Tradeable_HaulHelpers.IsOffered(
+                tradeAgreement,
+                TradeSession.trader,
+                TradeSession.giftMode,
+                () => RealisticOrbitalTradeGameComponent.Current.HaulHelpersBanned
+            )
+        )
+        {
+            __instance.AllTradeables.Add(Tradeable_HaulHelpers.Offer());
         }
 
         Tradeable_Withheld.WithholdCommittedStock(

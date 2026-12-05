@@ -95,11 +95,27 @@ internal class CompTradeShuttle : ThingComp
     public override void CompTick()
     {
         base.CompTick();
+        if (
+            parent.def == ThingDefOf.ROT_ExplosiveRiggedAmendmentTradeShuttle
+            && parent.Spawned
+            && parent.IsHashIntervalTick(120)
+        )
+        {
+            ReleaseUnavailableRequiredPawns(Shuttle.requiredPawns, Transporter.innerContainer);
+        }
         if (isToTrader && parent.IsHashIntervalTick(120))
         {
             if (!parent.Spawned || cancelled)
             {
                 return;
+            }
+
+            if (
+                tradeAgreement is { haulHelpersDeployed: false }
+                && tradeAgreement.toTraderTransportShip?.shipThing == parent
+            )
+            {
+                HaulHelpers.HaulHelperUtility.Deploy(tradeAgreement, parent);
             }
 
             NotifyIfNegotiatorUnavailable();
@@ -111,6 +127,19 @@ internal class CompTradeShuttle : ThingComp
             }
         }
     }
+
+    /// <summary>
+    /// Stops waiting for required prisoners that can no longer be loaded: dead, or no longer the
+    /// colony's prisoners. The amends shuttle requires the arrested haul helpers.
+    /// </summary>
+    internal static void ReleaseUnavailableRequiredPawns(
+        List<Pawn> requiredPawns,
+        ThingOwner loaded
+    ) =>
+        _ = requiredPawns.RemoveAll(pawn =>
+            pawn == null
+            || (!loaded.Contains(pawn) && (pawn.Dead || pawn.Destroyed || !pawn.IsPrisonerOfColony))
+        );
 
     public override void PostDraw()
     {
@@ -777,10 +806,37 @@ internal class CompTradeShuttle : ThingComp
                 return false;
             }
             CalculateRemainingRequiredItems();
-            // A multi-shuttle sale's shuttles only take off together, once all are loaded.
-            return tmpRequiredSpecificItems.Sum(t => t.count) == 0
-                && (tradeAgreement?.IsToTraderDepartureCleared() ?? true);
+            if (tmpRequiredSpecificItems.Sum(t => t.count) != 0)
+            {
+                return false;
+            }
+            if (ignoringHaulHelpers > 0 || tradeAgreement == null)
+            {
+                return true;
+            }
+            // The shuttle waits for its haul helpers to board, and a multi-shuttle sale's shuttles
+            // only take off together, once all are loaded.
+            return !tradeAgreement.HaulHelpersStillAshore(parent)
+                && tradeAgreement.IsToTraderDepartureCleared();
         }
+    }
+
+    private static int ignoringHaulHelpers;
+
+    /// <summary>
+    /// While the returned scope is open, <see cref="AllRequiredThingsLoaded"/> only asks whether
+    /// the shuttle's cargo is loaded: it neither waits for haul helpers nor clears a multi-shuttle
+    /// sale for departure.
+    /// </summary>
+    internal static IDisposable IgnoringHaulHelpers()
+    {
+        ignoringHaulHelpers++;
+        return new IgnoringHaulHelpersScope();
+    }
+
+    private sealed class IgnoringHaulHelpersScope : IDisposable
+    {
+        public void Dispose() => ignoringHaulHelpers--;
     }
 
     public override IEnumerable<Gizmo> CompGetGizmosExtra()

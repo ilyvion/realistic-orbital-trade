@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+    <DutyDef>
+        <defName>ROT_HaulTradeGoods</defName>
+        <thinkNode Class="ThinkNode_Priority">
+            <subNodes>
+                <li Class="RealisticOrbitalTrade.HaulHelpers.JobGiver_HaulTradeGoods" />
+                <li Class="RealisticOrbitalTrade.HaulHelpers.JobGiver_BoardTradeShuttle" />
+                <li Class="JobGiver_WanderNearDutyLocation">
+                    <wanderRadius>6</wanderRadius>
+                </li>
+            </subNodes>
+        </thinkNode>
+    </DutyDef>
+</Defs>

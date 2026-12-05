@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+    <!-- Stands in for hired haul helpers in the orbital trade window; never spawned. -->
+    <ThingDef>
+        <defName>ROT_HaulHelper</defName>
+        <label>haul helper</label>
+        <description>A worker from the orbital traders' guild who comes down on the shuttle you load your sold goods into, helps haul them aboard, and leaves with it.\n\nHaul helpers only work on loading the trade shuttle. Arresting or killing one gets your faction blacklisted by the orbital traders' guild, and you'll never be offered haul helpers again.</description>
+        <thingClass>ThingWithComps</thingClass>
+        <category>Item</category>
+        <graphicData>
+            <texPath>UI/Commands/LoadTransporter</texPath>
+            <graphicClass>Graphic_Single</graphicClass>
+        </graphicData>
+        <stackLimit>4</stackLimit>
+        <drawGUIOverlay>true</drawGUIOverlay>
+        <useHitPoints>false</useHitPoints>
+        <tradeability>None</tradeability>
+        <alwaysHaulable>false</alwaysHaulable>
+        <generateCommonality>0</generateCommonality>
+        <statBases>
+            <MarketValue>80</MarketValue>
+            <Mass>0</Mass>
+        </statBases>
+    </ThingDef>
+</Defs>

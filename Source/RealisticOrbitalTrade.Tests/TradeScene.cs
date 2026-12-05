@@ -1,5 +1,6 @@
 using DevTools.Testing;
 using RealisticOrbitalTrade.Comps;
+using RealisticOrbitalTrade.HaulHelpers;
 using Verse.AI;
 
 namespace RealisticOrbitalTrade.Tests;
@@ -76,6 +77,9 @@ internal sealed class TradeScene : IDisposable
     // The random mental state setting before the scene turned it off, put back in Dispose.
     private readonly bool randomMentalStatesWereEnabled;
 
+    // The orbital traders' standing and haul helper state before the scene, put back in Dispose.
+    private readonly HaulHelperState previousHaulHelperState = HaulHelperState.Capture();
+
     internal Map Map { get; }
     internal ThingDef SilverDef { get; } = RimWorld.ThingDefOf.Silver;
     internal TradeShip TradeShip { get; }
@@ -90,6 +94,10 @@ internal sealed class TradeScene : IDisposable
 
     internal bool AllToTraderShuttlesHaveLanded =>
         ToTraderShuttles.Any() && ToTraderShuttles.All(ship => ship.shipThing.Spawned);
+
+    // The haul helpers on the map, held prisoner or not.
+    internal List<Pawn> HaulHelpersOnMap =>
+        [.. Map.mapPawns.AllPawnsSpawned.Where(HaulHelperUtility.IsHaulHelper)];
 
     // Runs on the mod's default settings unless the test passes its own, with a bulk goods trader
     // unless it names another kind.
@@ -122,6 +130,10 @@ internal sealed class TradeScene : IDisposable
         Expect.IsEmpty(
             Find.WindowStack.Windows.OfType<Dialog_MessageBox>(),
             "An earlier test left a message box open"
+        );
+        Expect.IsEmpty(
+            map.mapPawns.AllPawnsSpawned.Where(HaulHelperUtility.IsHaulHelper),
+            "An earlier test leaked haul helpers onto the map"
         );
         previousShuttleCapacity = shuttleTransporter.massCapacity;
 
@@ -680,9 +692,9 @@ internal sealed class TradeScene : IDisposable
     // Opens comms through the real trade dialog, sells goods and accepts, then lets time pass
     // until the quest finishes. Everything after accepting follows from the colonists doing their
     // work. Sets CurrentSale; check it with ExpectSaleCompleted.
-    internal IEnumerator SellAndWaitForCompletion(ThingDef def, int count)
+    internal IEnumerator SellAndWaitForCompletion(ThingDef def, int count, int haulHelpers = 0)
     {
-        yield return SellAndWaitForLanding(def, count);
+        yield return SellAndWaitForLanding(def, count, haulHelpers);
         if (CurrentSale?.Quest != null)
         {
             yield return WaitForQuestToEnd();
@@ -690,13 +702,14 @@ internal sealed class TradeScene : IDisposable
     }
 
     // Sells as SellAndWaitForCompletion does, but stops once every shuttle for the trader has
-    // landed, so a test can interfere with the trade while it is under way.
-    internal IEnumerator SellAndWaitForLanding(ThingDef def, int count)
+    // landed, so a test can interfere with the trade while it is under way. Hires this many haul
+    // helpers with the sale, paid for out of it.
+    internal IEnumerator SellAndWaitForLanding(ThingDef def, int count, int haulHelpers = 0)
     {
         var sale = new Sale(def, count, HeldByTrader(def), CountOnMap(def), CountOnMap(SilverDef));
         CurrentSale = sale;
 
-        sale.SilverOwed = OpenCommsAndSell(def, count);
+        sale.SilverOwed = OpenCommsAndSell(def, count, haulHelpers);
         if (sale.SilverOwed <= 0)
         {
             yield break;
@@ -1232,7 +1245,7 @@ internal sealed class TradeScene : IDisposable
     }
 
     // Returns the silver the colony is owed, or 0 after recording why the trade couldn't be made.
-    private int OpenCommsAndSell(ThingDef def, int count)
+    private int OpenCommsAndSell(ThingDef def, int count, int haulHelpers = 0)
     {
         var negotiator = spawned.OfType<Pawn>().First();
         TradeShip.TryOpenComms(negotiator);
@@ -1240,14 +1253,27 @@ internal sealed class TradeScene : IDisposable
         TradeAgreement = TradeShipData.tradeAgreementForQuest;
         Expect.IsNotNull(dialog, "Comms didn't open the trade dialog");
         Expect.IsNotNull(TradeAgreement, "No trade agreement started");
-        return dialog == null || TradeAgreement == null ? 0 : SellInOpenDialog(dialog, def, count);
+        return dialog == null || TradeAgreement == null
+            ? 0
+            : SellInOpenDialog(dialog, def, count, haulHelpers);
     }
 
     // Sets the open dialog's deal to sell exactly this many and accepts it. Returns the silver the
     // colony is owed, or 0 after recording why the deal wasn't made.
-    private static int SellInOpenDialog(Dialog_Trade dialog, ThingDef def, int count)
+    private static int SellInOpenDialog(
+        Dialog_Trade dialog,
+        ThingDef def,
+        int count,
+        int haulHelpers = 0
+    )
     {
         var deal = TradeSession.deal;
+        if (haulHelpers > 0)
+        {
+            var helperRow = deal.AllTradeables.OfType<Tradeable_HaulHelpers>().FirstOrDefault();
+            Expect.IsNotNull(helperRow, "The trade dialog doesn't offer haul helpers");
+            helperRow?.ForceTo(haulHelpers);
+        }
         var tradeable = deal.AllTradeables.FirstOrDefault(t =>
             t.ThingDef == def && t.CountHeldBy(Transactor.Colony) > 0
         );
@@ -1306,7 +1332,10 @@ internal sealed class TradeScene : IDisposable
     {
         foreach (var quest in Find.QuestManager.QuestsListForReading.ToList())
         {
-            if (quest.root != QuestScriptDefOf.ROT_TradeShipTransportShip)
+            if (
+                quest.root != QuestScriptDefOf.ROT_TradeShipTransportShip
+                && quest.root != QuestScriptDefOf.ROT_TradeShipMakeAmends
+            )
             {
                 continue;
             }
@@ -1390,13 +1419,14 @@ internal sealed class TradeScene : IDisposable
         {
             Map.areaManager.Home[cell] = false;
         }
-        foreach (var thing in spawned.Concat(spawnedAnimals))
+        foreach (var thing in spawned.Concat(spawnedAnimals).Concat(HaulHelpersOnMap))
         {
             if (!thing.Destroyed)
             {
                 thing.Destroy();
             }
         }
+        previousHaulHelperState.Apply();
         PocketMapUtility.DestroyPocketMap(otherMap);
         // Removing the colonists can queue an incident too.
         Find.Storyteller.incidentQueue.Clear();
@@ -1463,6 +1493,42 @@ internal sealed class TradeScene : IDisposable
         internal int ShuttleCount { get; set; }
         internal Quest? Quest { get; set; }
         internal List<TransportShip> Shuttles { get; set; } = [];
+    }
+
+    // The orbital traders' standing towards the colony and its haul helper state.
+    internal readonly record struct HaulHelperState(
+        Standing Standing,
+        bool HaulHelpersBanned,
+        bool BlacklistedForShuttle,
+        bool BlacklistedForHaulHelper,
+        bool ArrestWarningConfirmed,
+        List<Pawn> ArrestedHaulHelpers
+    )
+    {
+        internal static HaulHelperState Capture()
+        {
+            var gameComponent = RealisticOrbitalTradeGameComponent.Current;
+            return new(
+                gameComponent.Standing,
+                gameComponent.HaulHelpersBanned,
+                gameComponent.BlacklistedForShuttle,
+                gameComponent.BlacklistedForHaulHelper,
+                gameComponent.HaulHelperArrestWarningConfirmed,
+                [.. gameComponent.ArrestedHaulHelpers]
+            );
+        }
+
+        internal void Apply()
+        {
+            var gameComponent = RealisticOrbitalTradeGameComponent.Current;
+            gameComponent.Standing = Standing;
+            gameComponent.HaulHelpersBanned = HaulHelpersBanned;
+            gameComponent.BlacklistedForShuttle = BlacklistedForShuttle;
+            gameComponent.BlacklistedForHaulHelper = BlacklistedForHaulHelper;
+            gameComponent.HaulHelperArrestWarningConfirmed = ArrestWarningConfirmed;
+            gameComponent.ArrestedHaulHelpers.Clear();
+            gameComponent.ArrestedHaulHelpers.AddRange(ArrestedHaulHelpers);
+        }
     }
 
     // Every mod setting, so a test runs on known values instead of whatever the player has saved

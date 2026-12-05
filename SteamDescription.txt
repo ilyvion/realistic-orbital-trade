@@ -10,6 +10,7 @@ A few highlights beyond the core shuttle-loading behavior:
 [list]
 [*]Renegotiate a trade (right-click the trade shuttle with a pawn) at any time, even after a trade agreement has already been reached. Also useful if an item you sold becomes unavailable or too damaged to be sold anymore. Sold goods keep their agreed price.
 [*]Colonists carry several stacks of goods per trip when loading a trade shuttle instead of one, speeding up large trades considerably.
+[*]Hire up to four haul helpers in the trade window to help load the trade shuttle. They arrive and leave with it. Arresting or killing one blacklists you until you return any prisoners and pay a fee, and ends the offer for good.
 [*]Pay silver to 'buy more time' on a shuttle's departure timer if a big trade needs longer to load than it would normally wait around for.
 [*]Trades too heavy for one shuttle aren't a problem: a big sale is divided across several shuttles that take off together once they're all loaded, and a big purchase is delivered by shuttles arriving one after another. The trade window shows how much cargo each side of the deal adds up to.
 [*]Genepacks and xenogerms stored in genebanks (vanilla or modded) get hauled out to the shuttle automatically.
@@ -46,7 +47,7 @@ Mod compatibility is probably generally good, but there might be issues with mod
 
 Select the shuttle first: its inspect text and Contents tab list anything that can't currently be loaded and why, and the same goods are highlighted when you renegotiate. A shuttle that's fully loaded in a sale split across several shuttles waits for the others, so check those too.
 
-First, make sure the items you're trying to sell are in the colony's home area or in storage. The code used by shuttles to find sendable items uses the same logic as the code visiting traders use to find what they can buy from the colony, which has the same requirement. This is a vanilla behavior that I'm not particularly interested in modifying.
+First, make sure the items you're trying to sell are in the colony's home area or in storage. Shuttles find sendable items the same way visiting traders find what they can buy from the colony, which is a vanilla requirement.
 
 Items sold to a trader are protected from other colony jobs the moment the deal is struck, so colonists shouldn't eat, wear, or craft with something already sold before a hauler loads it. That protection doesn't apply retroactively to a trade that was already in progress when you update the mod, though, and it can't stop an item from disappearing some other way (destroyed, stolen in a raid, etc.). If a required item is no longer available, right-click the shuttle to renegotiate the trade and remove it from the deal instead of failing the trade.
 
@@ -56,7 +57,7 @@ If all else fails, a 'Force loading complete' button appears on the shuttle in g
 
 [h2]Bug reports[/h2]
 
-There's an ongoing issue where people report that this mod causes problems with other shuttles. Unfortunately, every time I test these scenarios myself, everything works fine. As such, I suspect there is another mod that is causing problems, but so far I have nothing solid to go on. Should you experience this kind of problem, help me help you by doing the following:
+There's an ongoing issue where people report that this mod causes problems with other shuttles. I haven't been able to reproduce it myself, so I suspect another mod is involved. Should you experience this kind of problem, help me help you by doing the following:
 [olist]
 [*] Make sure you have HugsLib or [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2873415404]The Log Publisher from HugsLib[/url].
 [*] Do whatever causes the error to show up.

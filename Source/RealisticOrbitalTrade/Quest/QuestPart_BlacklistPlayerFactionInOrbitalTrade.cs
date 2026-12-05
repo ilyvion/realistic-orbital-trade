@@ -13,7 +13,9 @@ internal class QuestPart_BlacklistPlayerFactionInOrbitalTrade : QuestPart
         base.Notify_QuestSignalReceived(signal);
         if (signal.tag == inSignal)
         {
-            RealisticOrbitalTradeGameComponent.Current.Standing = Standing.Blacklisted;
+            var gameComponent = RealisticOrbitalTradeGameComponent.Current;
+            gameComponent.Standing = Standing.Blacklisted;
+            gameComponent.BlacklistedForShuttle = true;
         }
     }
 

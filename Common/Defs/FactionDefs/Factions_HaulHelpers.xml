@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+    <FactionDef ParentName="FactionBase">
+        <defName>ROT_OrbitalTradersGuild</defName>
+        <label>orbital traders' guild</label>
+        <pawnSingular>haul helper</pawnSingular>
+        <pawnsPlural>haul helpers</pawnsPlural>
+        <description>Workers of the orbital traders' guild, hired out to help load trade shuttles.</description>
+        <hidden>true</hidden>
+        <canSiege>false</canSiege>
+        <canStageAttacks>false</canStageAttacks>
+        <requiredCountAtGameStart>0</requiredCountAtGameStart>
+        <mustStartOneEnemy>false</mustStartOneEnemy>
+        <techLevel>Spacer</techLevel>
+        <basicMemberKind>ROT_HaulHelperPawn</basicMemberKind>
+        <leaderTitle>foreman</leaderTitle>
+        <factionIconPath>World/WorldObjects/Expanding/SettlementTemporary</factionIconPath>
+        <factionNameMaker>NamerFactionOutlander</factionNameMaker>
+        <settlementNameMaker>NamerSettlementOutlander</settlementNameMaker>
+        <settlementTexturePath>World/WorldObjects/DefaultSettlement</settlementTexturePath>
+        <colorSpectrum>
+            <li>(0.25, 0.66, 0.94)</li>
+        </colorSpectrum>
+        <backstoryFilters>
+            <li>
+                <categories>
+                    <li>Offworld</li>
+                </categories>
+            </li>
+        </backstoryFilters>
+    </FactionDef>
+</Defs>

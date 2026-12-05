@@ -13,7 +13,10 @@ internal class QuestPart_ForgivePlayerFactionInOrbitalTrade : QuestPart
         base.Notify_QuestSignalReceived(signal);
         if (signal.tag == inSignal)
         {
-            RealisticOrbitalTradeGameComponent.Current.Standing = Standing.Forgiven;
+            var gameComponent = RealisticOrbitalTradeGameComponent.Current;
+            gameComponent.Standing = Standing.Forgiven;
+            gameComponent.BlacklistedForShuttle = false;
+            gameComponent.BlacklistedForHaulHelper = false;
         }
     }
 
