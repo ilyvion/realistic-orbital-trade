@@ -38,8 +38,8 @@ internal static class Rimworld_CompShuttle_CheckAutoload_SpecificItems
 // CompShuttle.CheckAutoload rebuilds Transporter.leftToLoad from scratch every autoload tick,
 // via TransporterUtility.AllSendablePawns -> CaravanFormingUtility.AllSendablePawns, which only
 // scans map.mapPawns.AllPawnsSpawned. A required animal currently being hand-led to the shuttle
-// by vanilla's own JobDriver_HaulToTransporter is despawned into its handler's carryTracker for
-// the whole walk there, so it's invisible to that scan - the rebuild then drops its "to load"
+// by vanilla's JobDriver_HaulToTransporter, or by JobDriver_HaulMultipleToTransporter on a trade
+// shuttle, is despawned into its handler's carryTracker for the whole walk there, so it's invisible to that scan - the rebuild then drops its "to load"
 // row entirely (and with it, a whole merged entry like "Husky x2" once only one of several
 // same-kind animals is still in transit) even though the animal is still being correctly
 // delivered. Adding it back here mirrors what Utils.ThingsCarriedTowardTransporter already does
@@ -62,8 +62,8 @@ internal static class Rimworld_TransporterUtility_AllSendablePawns_CarriedPawns
         foreach (var pawn in map.mapPawns.AllPawnsSpawned)
         {
             if (
-                pawn.jobs.curDriver is JobDriver_HaulToTransporter driver
-                && transporters.Contains(driver.Transporter)
+                LoadingTransporter(pawn) is { } transporter
+                && transporters.Contains(transporter)
                 && pawn.carryTracker.CarriedThing is Pawn carried
                 && (shuttle == null || shuttle.IsRequired(carried) || shuttle.IsAllowed(carried))
             )
@@ -72,6 +72,14 @@ internal static class Rimworld_TransporterUtility_AllSendablePawns_CarriedPawns
             }
         }
     }
+
+    private static CompTransporter? LoadingTransporter(Pawn pawn) =>
+        pawn.jobs.curDriver switch
+        {
+            JobDriver_HaulToTransporter driver => driver.Transporter,
+            JobDriver_HaulMultipleToTransporter driver => driver.Transporter,
+            _ => null,
+        };
 }
 
 [HarmonyPatch(typeof(CompShuttle))]

@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed sold goods a colonist was about to carry to a trade shuttle losing their protection from other colony jobs when the colonist was interrupted, drafted or downed before picking them up, so other colonists could eat, wear or use them.
 - Fixed sold items with a condition, such as weapons or apparel, losing their protection from other colony jobs, and being offered to another trader, when they were in slightly different condition from other sold items in the same trade row.
 - Fixed a colonist carrying a full stack of sold goods to a trade shuttle sometimes losing a unit that didn't fit in their hands. It now stays where it was for a later trip.
+- Fixed a sold animal being led to a trade shuttle dropping off the shuttle's 'To load' list while on its way, so several animals of the same kind were loaded one at a time.
 
 ## [0.16.0] - 2026-10-31
 

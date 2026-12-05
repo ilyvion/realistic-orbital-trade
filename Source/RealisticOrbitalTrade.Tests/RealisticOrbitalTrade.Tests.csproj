@@ -32,6 +32,7 @@
         <Publicize Include="Assembly-CSharp:Verse.Prefs.data" />
         <Publicize Include="Assembly-CSharp:RimWorld.Autosaver.ticksSinceSave" />
         <Publicize Include="Assembly-CSharp:Verse.Rand.StateCompressed" />
+        <Publicize Include="Assembly-CSharp:RimWorld.CompShuttle.CheckAutoload" />
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\RealisticOrbitalTrade\RealisticOrbitalTrade.csproj">
