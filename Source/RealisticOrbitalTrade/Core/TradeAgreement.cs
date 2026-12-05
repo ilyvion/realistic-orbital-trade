@@ -1927,6 +1927,123 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         ];
 
     /// <summary>
+    /// Divides what's sold to the trader across the existing <see cref="ToTraderTransportShips"/>,
+    /// one share per shuttle in the order they're yielded (line ids as in
+    /// <see cref="PlanShuttleLoads"/>). Each shuttle first gets the sold goods and pawns it holds
+    /// already; the rest is spread by the mass each has left out of <paramref name="capacity"/>.
+    /// </summary>
+    internal List<List<(int lineId, int count)>> PlanAroundCargoAboard(float capacity)
+    {
+        var ships = ToTraderTransportShips.ToList();
+        List<List<(int lineId, int count)>> plan = [.. ships.Select(_ => new List<(int, int)>())];
+        List<float> freeMass = [.. ships.Select(_ => capacity)];
+        List<List<(Thing thing, int unclaimed)>> aboard =
+        [
+            .. ships.Select(ship =>
+                ship.TransporterComp.innerContainer.Where(t => t is not Pawn)
+                    .Select(t => (t, t.stackCount))
+                    .ToList()
+            ),
+        ];
+
+        var lines = thingsSoldToTrader
+            .Select((sold, lineId) => (sold, lineId))
+            .Where(l => !IsSoldThingLost(l.sold))
+            .Select(l =>
+                (
+                    l.lineId,
+                    l.sold.thing,
+                    unitMass: l.sold.thing.GetStatValue(StatDefOf.Mass),
+                    remaining: l.sold.Count,
+                    requirement: Utils.RequirementFor(l.sold.thing, l.sold.Count)
+                )
+            )
+            .ToList();
+
+        // Exact sold things first, so goods only one line's requirement accepts stay for it.
+        foreach (var exactOnly in new[] { true, false })
+        {
+            for (var l = 0; l < lines.Count; l++)
+            {
+                var line = lines[l];
+                for (var s = 0; s < ships.Count && line.remaining > 0; s++)
+                {
+                    var stock = aboard[s];
+                    for (var a = 0; a < stock.Count && line.remaining > 0; a++)
+                    {
+                        var (thing, unclaimed) = stock[a];
+                        var fits =
+                            thing == line.thing
+                            || (!exactOnly && IsSameSoldGoods(line.thing, line.requirement, thing));
+                        if (unclaimed <= 0 || !fits)
+                        {
+                            continue;
+                        }
+
+                        var take = Math.Min(unclaimed, line.remaining);
+                        stock[a] = (thing, unclaimed - take);
+                        line.remaining -= take;
+                        plan[s].Add((line.lineId, take));
+                        freeMass[s] -= take * line.unitMass;
+                    }
+                }
+                lines[l] = line;
+            }
+        }
+
+        List<(int lineId, float unitMass, int count)> rest =
+        [
+            .. lines.Where(l => l.remaining > 0).Select(l => (l.lineId, l.unitMass, l.remaining)),
+        ];
+        for (var i = 0; i < pawnsSoldToTrader.Count; i++)
+        {
+            var pawn = pawnsSoldToTrader[i];
+            if (IsSoldPawnLost(pawn))
+            {
+                continue;
+            }
+
+            var lineId = PawnLineIdBase + i;
+            var mass = PawnCargoMass(pawn);
+            var holder = ships.FindIndex(ship =>
+                ship.TransporterComp.innerContainer.Contains(pawn)
+            );
+            if (holder >= 0)
+            {
+                plan[holder].Add((lineId, 1));
+                freeMass[holder] -= mass;
+            }
+            else
+            {
+                rest.Add((lineId, mass, 1));
+            }
+        }
+
+        foreach (var (lineId, unitMass, count) in rest.OrderByDescending(l => l.unitMass))
+        {
+            var shares = DistributeByFreeMass(freeMass, unitMass, count);
+            for (var s = 0; s < ships.Count; s++)
+            {
+                if (shares[s] > 0)
+                {
+                    plan[s].Add((lineId, shares[s]));
+                    freeMass[s] -= shares[s] * unitMass;
+                }
+            }
+        }
+
+        return plan;
+    }
+
+    // Whether aboard goods fill the same required cargo as a sold thing whose requirement (null
+    // when required by def alone) is given.
+    private static bool IsSameSoldGoods(
+        Thing sold,
+        ThingDefCountWithRequirements? requirement,
+        Thing other
+    ) => requirement?.Matches(other) ?? (other.def == sold.def);
+
+    /// <summary>
     /// Writes each planned shuttle's share into the shuttles' required-cargo lists, in the order
     /// <see cref="ToTraderTransportShips"/> yields them. Shares beyond the last shuttle land on it.
     /// </summary>
@@ -1961,7 +2078,8 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
                 }
 
                 Utils.AddThingToLoadToShuttle(
-                    new ThingCountClass(thingsSoldToTrader[lineId].thing, count),
+                    thingsSoldToTrader[lineId].thing,
+                    count,
                     compTradeShuttle,
                     ship.ShuttleComp
                 );
@@ -1988,7 +2106,8 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             }
 
             Utils.AddThingToLoadToShuttle(
-                new ThingCountClass(thingCount.thing, shares[i]),
+                thingCount.thing,
+                shares[i],
                 ships[i].shipThing.TryGetComp<CompTradeShuttle>(),
                 ships[i].ShuttleComp
             );

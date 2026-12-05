@@ -262,23 +262,49 @@ internal static class Utils
         return cache;
     }
 
-    public static void AddThingToLoadToShuttle(
-        ThingCountClass thingCount,
-        CompTradeShuttle compTradeShuttle,
-        CompShuttle compShuttle
-    )
+    /// <summary>
+    /// The required-cargo entry <paramref name="count"/> units of <paramref name="thing"/> are
+    /// loaded under, or <see langword="null"/> if it's required by def alone (see
+    /// <see cref="CompShuttle.requiredItems"/>).
+    /// </summary>
+    internal static ThingDefCountWithRequirements? RequirementFor(Thing thing, int count)
     {
         if (
-            thingCount.thing.HasRequirements(
+            !thing.HasRequirements(
                 out var healthAffectsPrice,
                 out var qualityCategory,
                 out var hasInnerThing
             )
         )
         {
-            var thing = thingCount.thing.GetInnerIfMinified();
-            var requiredThing = thing is GeneSetHolderBase ? thing : null;
+            return null;
+        }
 
+        var inner = thing.GetInnerIfMinified();
+        return new ThingDefCountWithRequirements
+        {
+            def = inner.def,
+            stuffDef = inner.Stuff,
+            isInnerThing = hasInnerThing,
+            count = count,
+            healthAffectsPrice = healthAffectsPrice,
+            hitPoints = inner.HitPoints,
+            maxHitPoints = inner.MaxHitPoints,
+            hasQuality = qualityCategory.HasValue,
+            quality = qualityCategory ?? QualityCategory.Normal,
+            requiredThing = inner is GeneSetHolderBase ? inner : null,
+        };
+    }
+
+    public static void AddThingToLoadToShuttle(
+        Thing thing,
+        int count,
+        CompTradeShuttle compTradeShuttle,
+        CompShuttle compShuttle
+    )
+    {
+        if (RequirementFor(thing, count) is { } requirement)
+        {
             // A requiredThing-tracked entry (genepack/xenogerm) needs its own row per exact
             // instance - Matches() keys those off reference identity, so merging would collapse
             // distinct genepacks into one row. Every other entry only distinguishes by
@@ -290,45 +316,28 @@ internal static class Utils
             // row) then caps the row at 1 instead of the true combined total, forcing a separate
             // hauling trip per entry instead of one trip for the lot.
             var existingIndex =
-                requiredThing == null
+                requirement.requiredThing == null
                     ? compTradeShuttle.requiredSpecificItems.FindIndex(t =>
                         t.requiredThing == null
-                        && t.def == thing.def
-                        && t.stuffDef == thing.Stuff
-                        && t.isInnerThing == hasInnerThing
-                        && t.healthAffectsPrice == healthAffectsPrice
-                        && t.hitPoints == thing.HitPoints
-                        && t.maxHitPoints == thing.MaxHitPoints
-                        && t.hasQuality == qualityCategory.HasValue
-                        && t.quality == (qualityCategory ?? QualityCategory.Normal)
+                        && t.def == requirement.def
+                        && t.stuffDef == requirement.stuffDef
+                        && t.isInnerThing == requirement.isInnerThing
+                        && t.healthAffectsPrice == requirement.healthAffectsPrice
+                        && t.hitPoints == requirement.hitPoints
+                        && t.maxHitPoints == requirement.maxHitPoints
+                        && t.hasQuality == requirement.hasQuality
+                        && t.quality == requirement.quality
                     )
                     : -1;
             if (existingIndex >= 0)
             {
                 compTradeShuttle.requiredSpecificItems[existingIndex] = compTradeShuttle
                     .requiredSpecificItems[existingIndex]
-                    .WithCount(
-                        compTradeShuttle.requiredSpecificItems[existingIndex].count
-                            + thingCount.Count
-                    );
+                    .WithCount(compTradeShuttle.requiredSpecificItems[existingIndex].count + count);
             }
             else
             {
-                compTradeShuttle.requiredSpecificItems.Add(
-                    new ThingDefCountWithRequirements
-                    {
-                        def = thing.def,
-                        stuffDef = thing.Stuff,
-                        isInnerThing = hasInnerThing,
-                        count = thingCount.Count,
-                        healthAffectsPrice = healthAffectsPrice,
-                        hitPoints = thing.HitPoints,
-                        maxHitPoints = thing.MaxHitPoints,
-                        hasQuality = qualityCategory.HasValue,
-                        quality = qualityCategory ?? QualityCategory.Normal,
-                        requiredThing = requiredThing,
-                    }
-                );
+                compTradeShuttle.requiredSpecificItems.Add(requirement);
             }
         }
         else
@@ -339,20 +348,16 @@ internal static class Utils
             // def must be merged into one - otherwise loading enough to satisfy just one entry
             // makes it (and every other entry for that same def) vanish from "Required" even
             // though the combined requirement isn't met yet.
-            var existingIndex = compShuttle.requiredItems.FindIndex(t =>
-                t.ThingDef == thingCount.thing.def
-            );
+            var existingIndex = compShuttle.requiredItems.FindIndex(t => t.ThingDef == thing.def);
             if (existingIndex >= 0)
             {
                 compShuttle.requiredItems[existingIndex] = compShuttle
                     .requiredItems[existingIndex]
-                    .WithCount(compShuttle.requiredItems[existingIndex].Count + thingCount.Count);
+                    .WithCount(compShuttle.requiredItems[existingIndex].Count + count);
             }
             else
             {
-                compShuttle.requiredItems.Add(
-                    new ThingDefCount(thingCount.thing.def, thingCount.Count)
-                );
+                compShuttle.requiredItems.Add(new ThingDefCount(thing.def, count));
             }
         }
     }
@@ -395,7 +400,8 @@ internal static class Utils
     /// <c>thingsSoldToTrader</c>, discarding whatever was there before. Used after
     /// <c>thingsSoldToTrader</c> was pruned of entries whose thing no longer resolves (e.g. a
     /// sold item destroyed and saved before that pruning existed), since at that point there's no
-    /// way to identify which specific required-cargo entry to reduce.
+    /// way to identify which specific required-cargo entry to reduce. With several shuttles, each
+    /// keeps the sold goods and pawns it already holds.
     /// </summary>
     internal static void RebuildRequiredCargo(TradeAgreement tradeAgreement)
     {
@@ -405,9 +411,11 @@ internal static class Utils
             ship.ShuttleComp.requiredItems.Clear();
         }
 
-        var plan = tradeAgreement.PlanShuttleLoadsOrSingleShuttle(
-            Patch.Rimworld_Dialog_Trade_DoWindowContents.ShuttleMassCapacity
-        );
+        var capacity = Patch.Rimworld_Dialog_Trade_DoWindowContents.ShuttleMassCapacity;
+        var plan =
+            tradeAgreement.ToTraderTransportShips.Count() > 1
+                ? tradeAgreement.PlanAroundCargoAboard(capacity)
+                : tradeAgreement.PlanShuttleLoadsOrSingleShuttle(capacity);
         tradeAgreement.AssignRequiredCargo(plan);
     }
 

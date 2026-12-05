@@ -34,16 +34,8 @@ internal sealed class AddThingToLoadToShuttleTests
         CompTradeShuttle compTradeShuttle = new();
         CompShuttle compShuttle = new();
 
-        Utils.AddThingToLoadToShuttle(
-            new ThingCountClass(thingA, 1),
-            compTradeShuttle,
-            compShuttle
-        );
-        Utils.AddThingToLoadToShuttle(
-            new ThingCountClass(thingB, 1),
-            compTradeShuttle,
-            compShuttle
-        );
+        Utils.AddThingToLoadToShuttle(thingA, 1, compTradeShuttle, compShuttle);
+        Utils.AddThingToLoadToShuttle(thingB, 1, compTradeShuttle, compShuttle);
 
         Expect.AreEqual(1, compTradeShuttle.requiredSpecificItems.Count);
         Expect.AreEqual(2, compTradeShuttle.requiredSpecificItems[0].count);
@@ -62,16 +54,8 @@ internal sealed class AddThingToLoadToShuttleTests
         CompTradeShuttle compTradeShuttle = new();
         CompShuttle compShuttle = new();
 
-        Utils.AddThingToLoadToShuttle(
-            new ThingCountClass(normal, 1),
-            compTradeShuttle,
-            compShuttle
-        );
-        Utils.AddThingToLoadToShuttle(
-            new ThingCountClass(excellent, 1),
-            compTradeShuttle,
-            compShuttle
-        );
+        Utils.AddThingToLoadToShuttle(normal, 1, compTradeShuttle, compShuttle);
+        Utils.AddThingToLoadToShuttle(excellent, 1, compTradeShuttle, compShuttle);
 
         Expect.AreEqual(2, compTradeShuttle.requiredSpecificItems.Count);
         Expect.AreEqual(1, compTradeShuttle.requiredSpecificItems[0].count);
@@ -87,16 +71,8 @@ internal sealed class AddThingToLoadToShuttleTests
         CompTradeShuttle compTradeShuttle = new();
         CompShuttle compShuttle = new();
 
-        Utils.AddThingToLoadToShuttle(
-            new ThingCountClass(genepackA, 1),
-            compTradeShuttle,
-            compShuttle
-        );
-        Utils.AddThingToLoadToShuttle(
-            new ThingCountClass(genepackB, 1),
-            compTradeShuttle,
-            compShuttle
-        );
+        Utils.AddThingToLoadToShuttle(genepackA, 1, compTradeShuttle, compShuttle);
+        Utils.AddThingToLoadToShuttle(genepackB, 1, compTradeShuttle, compShuttle);
 
         Expect.AreEqual(2, compTradeShuttle.requiredSpecificItems.Count);
     }

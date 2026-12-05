@@ -59,6 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed sold items with a condition, such as weapons or apparel, losing their protection from other colony jobs, and being offered to another trader, when they were in slightly different condition from other sold items in the same trade row.
 - Fixed a colonist carrying a full stack of sold goods to a trade shuttle sometimes losing a unit that didn't fit in their hands. It now stays where it was for a later trip.
 - Fixed a sold animal being led to a trade shuttle dropping off the shuttle's 'To load' list while on its way, so several animals of the same kind were loaded one at a time.
+- Fixed loading a save where a sold item could no longer be found leaving a partly loaded trade unable to finish. A sale split across several shuttles could require goods or pawns already aboard one shuttle on another, and a stack already partly loaded was required in too small an amount.
 
 ## [0.16.0] - 2026-10-31
 

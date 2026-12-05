@@ -369,6 +369,132 @@ internal sealed class SplitSaleRequiredCargoTests
         Expect.AreEqual(before, RequiredSnapshot(agreement), "Rebuilding twice doubled the cargo");
     }
 
+    // What a sold reference that no longer resolves on load leaves behind.
+    private static void LoseOnLoad(TradeAgreement agreement, ThingCountClass sold)
+    {
+        sold.thing = null;
+        _ = agreement.RemoveUnresolvedSoldEntries();
+    }
+
+    private static void ExpectEveryShuttleRequiresWhatItHasAboard(
+        List<TransportShip> ships,
+        Func<TransportShip, int> required,
+        Func<TransportShip, int> aboard,
+        int stillSold
+    )
+    {
+        for (var i = 0; i < ships.Count; i++)
+        {
+            Expect.LessThanOrEqualTo(
+                aboard(ships[i]),
+                required(ships[i]),
+                $"Shuttle {i} no longer requires goods it has aboard"
+            );
+        }
+        Expect.AreEqual(stillSold, ships.Sum(required), "The shuttles require the wrong total");
+    }
+
+    [Test]
+    public static IEnumerator RebuildingAfterALossKeepsGoodsAboardRequiredOnTheirShuttle()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellSplitAcrossShuttles(scene);
+        var agreement = scene.TradeAgreement!;
+        var ships = agreement.ToTraderTransportShips.ToList();
+        var sold = agreement.thingsSoldToTrader;
+        Expect.GreaterThan(sold.Count, 1, "The steel wasn't sold as several stacks");
+        var kept = sold.OrderByDescending(t => t.Count).First();
+        LoadSteel(scene, ships[^1], RequiredSteel(ships[^1]) - AboardSteel(ships[^1]));
+
+        LoseOnLoad(agreement, sold.First(t => t != kept));
+        Utils.RebuildRequiredCargo(agreement);
+
+        ExpectEveryShuttleRequiresWhatItHasAboard(ships, RequiredSteel, AboardSteel, kept.Count);
+    }
+
+    // The sold stack shrinks as parts of it are loaded, but the sale still covers its full count.
+    [Test]
+    public static IEnumerator RebuildingASingleShuttleRequiresAPartlyLoadedStacksFullCount()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.PlaceOnMap(steel, SteelToSell);
+        scene.StopColonistsHauling();
+        yield return scene.SellAndWaitForLanding(steel, SteelToSell);
+        var agreement = scene.TradeAgreement!;
+        var ships = agreement.ToTraderTransportShips.ToList();
+        Expect.AreEqual(1, ships.Count, "The sale was split across shuttles");
+        var sold = agreement.thingsSoldToTrader;
+        Expect.GreaterThan(sold.Count, 1, "The steel wasn't sold as several stacks");
+        var kept = sold[0];
+        var loaded = kept.thing.SplitOff(kept.Count / 2);
+        _ = ships[0].TransporterComp.innerContainer.TryAdd(loaded);
+
+        LoseOnLoad(agreement, sold[1]);
+        Utils.RebuildRequiredCargo(agreement);
+
+        Expect.AreEqual(kept.Count, RequiredSteel(ships[0]));
+    }
+
+    [Test]
+    public static IEnumerator RebuildingAfterALossKeepsTrackedItemsAboardRequiredOnTheirShuttle()
+    {
+        var pistol = DefDatabase<ThingDef>.GetNamed("Gun_Autopistol");
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.LimitShuttleCapacity(4f);
+        scene.PlaceOnMap(pistol, 6);
+        scene.StopColonistsHauling();
+        yield return scene.SellAndWaitForLanding(pistol, 6);
+        var agreement = scene.TradeAgreement!;
+        var ships = agreement.ToTraderTransportShips.ToList();
+        Expect.AreEqual(2, ships.Count, "The sale wasn't split across two shuttles");
+        var sold = agreement.thingsSoldToTrader.ToList();
+        for (var i = 0; i < 3; i++)
+        {
+            sold[i].thing.DeSpawn();
+            _ = ships[1].TransporterComp.innerContainer.TryAdd(sold[i].thing);
+        }
+
+        LoseOnLoad(agreement, sold[^1]);
+        Utils.RebuildRequiredCargo(agreement);
+
+        ExpectEveryShuttleRequiresWhatItHasAboard(
+            ships,
+            ship =>
+                ship.shipThing.TryGetComp<CompTradeShuttle>()
+                    .requiredSpecificItems.Where(item => item.def == pistol)
+                    .Sum(item => item.count),
+            ship => ship.TransporterComp.innerContainer.Count(t => t.def == pistol),
+            5
+        );
+    }
+
+    [Test]
+    public static IEnumerator RebuildingAfterALossKeepsAPawnAboardRequiredOnItsShuttle()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        yield return SellSplitAcrossShuttles(scene);
+        var agreement = scene.TradeAgreement!;
+        var ships = agreement.ToTraderTransportShips.ToList();
+        var pawn = scene.SpawnPawn();
+        agreement.pawnsSoldToTrader.Add(pawn);
+        pawn.DeSpawn();
+        _ = ships[^1].TransporterComp.innerContainer.TryAdd(pawn);
+
+        LoseOnLoad(agreement, agreement.thingsSoldToTrader[0]);
+        Utils.RebuildRequiredCargo(agreement);
+
+        for (var i = 0; i < ships.Count; i++)
+        {
+            Expect.AreEqual(
+                i == ships.Count - 1,
+                ships[i].ShuttleComp.requiredPawns.Contains(pawn),
+                $"Shuttle {i} has the wrong requirement for the pawn aboard the last shuttle"
+            );
+        }
+        _ = agreement.pawnsSoldToTrader.Remove(pawn);
+    }
+
     [Test]
     public static IEnumerator SharesBeyondTheLastShuttleLandOnIt()
     {
