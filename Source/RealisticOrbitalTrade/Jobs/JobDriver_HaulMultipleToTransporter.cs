@@ -43,6 +43,7 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
     // QueueItems' `pending`/leftover handling), so it's recorded here keyed by that Thing and
     // added back on top of whatever queue entry hand-carries the rest of that same stack (see
     // carryGatheredThing) instead of being stranded on the map for a separate future trip.
+    // carryGatheredThing also records here what didn't fit in the pawn's hands.
     private Dictionary<Thing, int> _pendingMassShortfall = [];
 
     // Scribe needs these to resolve _pendingMassShortfall's Thing keys across load passes.
@@ -143,12 +144,18 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
 
     // The hand-carry topper's own planned count, topped up with whatever shortfall an earlier
     // pickup from this same (exclusively reserved) stack left behind - still bounded by what's
-    // actually left in the stack, same as every other pickup here.
+    // actually left in the stack, same as every other pickup here, and by the room left in the
+    // pawn's hands, since the carry tracker holds a single stack and anything past it is lost.
     internal static int ComputeHandCarryCount(
         int jobCount,
         int carriedOverShortfall,
-        int stackCount
-    ) => Math.Min(jobCount + carriedOverShortfall, stackCount);
+        int stackCount,
+        int availableStackSpace
+    ) =>
+        Math.Max(
+            0,
+            Math.Min(Math.Min(jobCount + carriedOverShortfall, stackCount), availableStackSpace)
+        );
 
     // Verbose per-decision tracing of the pickup/hauling logic below, gated on the
     // dev-messages toggle and Development mode so it's opt-in and doesn't spam normal play. The
@@ -1087,12 +1094,31 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
                 {
                     _ = _pendingMassShortfall.Remove(thing);
                 }
-                var countToCarry = ComputeHandCarryCount(job.count, shortfall, thing.stackCount);
+                var availableStackSpace = pawn.carryTracker.AvailableStackSpace(thing.def);
+                var countToCarry = ComputeHandCarryCount(
+                    job.count,
+                    shortfall,
+                    thing.stackCount,
+                    availableStackSpace
+                );
                 DebugLog(() =>
                     $"carryGatheredThing: {thing.LabelCap} job.count={job.count} "
                     + $"{(shortfall > 0 ? $"shortfallCarriedOver={shortfall} " : "")}"
-                    + $"stackCount={thing.stackCount} -> countToCarry={countToCarry}"
+                    + $"stackCount={thing.stackCount} availableStackSpace={availableStackSpace} "
+                    + $"-> countToCarry={countToCarry}"
                 );
+
+                // Claimed units that don't fit in hand stay in the source stack; recording them
+                // lets ProtectUnpickedClaims give them their trade protection back.
+                var leftInStack = Math.Min(job.count + shortfall, thing.stackCount) - countToCarry;
+                if (leftInStack > 0)
+                {
+                    _pendingMassShortfall[thing] = leftInStack;
+                    DebugLog(() =>
+                        $"carryGatheredThing: {leftInStack} unit(s) of {thing.LabelCap} don't fit "
+                        + "in hand, leaving them in the stack."
+                    );
+                }
                 if (countToCarry <= 0)
                 {
                     return;

@@ -11,7 +11,8 @@ internal sealed class ComputeHandCarryCountTests
         var countToCarry = JobDriver_HaulMultipleToTransporter.ComputeHandCarryCount(
             jobCount: 27,
             carriedOverShortfall: 0,
-            stackCount: 28
+            stackCount: 28,
+            availableStackSpace: 75
         );
 
         Expect.AreEqual(27, countToCarry);
@@ -26,7 +27,8 @@ internal sealed class ComputeHandCarryCountTests
         var countToCarry = JobDriver_HaulMultipleToTransporter.ComputeHandCarryCount(
             jobCount: 27,
             carriedOverShortfall: 1,
-            stackCount: 28
+            stackCount: 28,
+            availableStackSpace: 75
         );
 
         Expect.AreEqual(28, countToCarry);
@@ -40,7 +42,8 @@ internal sealed class ComputeHandCarryCountTests
         var countToCarry = JobDriver_HaulMultipleToTransporter.ComputeHandCarryCount(
             jobCount: 17,
             carriedOverShortfall: 5,
-            stackCount: 20
+            stackCount: 20,
+            availableStackSpace: 75
         );
 
         Expect.AreEqual(20, countToCarry);
@@ -55,9 +58,55 @@ internal sealed class ComputeHandCarryCountTests
         var countToCarry = JobDriver_HaulMultipleToTransporter.ComputeHandCarryCount(
             jobCount: 17,
             carriedOverShortfall: 1,
-            stackCount: 28
+            stackCount: 28,
+            availableStackSpace: 75
         );
 
         Expect.AreEqual(18, countToCarry);
+    }
+
+    // A hand-carry group planned up to the stack limit has no room for a carried-over shortfall:
+    // the carry tracker holds one stack, so the extra unit stays in the source stack.
+    [Test]
+    public static void ShortfallBeyondRoomInHandStaysInTheStack()
+    {
+        var countToCarry = JobDriver_HaulMultipleToTransporter.ComputeHandCarryCount(
+            jobCount: 75,
+            carriedOverShortfall: 1,
+            stackCount: 80,
+            availableStackSpace: 75
+        );
+
+        Expect.AreEqual(75, countToCarry);
+    }
+
+    // Later items of a hand-carry group merge into what's already in hand, so they only get the
+    // room that stack leaves.
+    [Test]
+    public static void ClampedToRoomLeftByWhatIsAlreadyCarried()
+    {
+        var countToCarry = JobDriver_HaulMultipleToTransporter.ComputeHandCarryCount(
+            jobCount: 25,
+            carriedOverShortfall: 0,
+            stackCount: 25,
+            availableStackSpace: 24
+        );
+
+        Expect.AreEqual(24, countToCarry);
+    }
+
+    // A pawn carrying more than it could pick up now (e.g. its carrying capacity dropped) has no
+    // room at all, never a negative count to split off.
+    [Test]
+    public static void NoRoomInHandCarriesNothing()
+    {
+        var countToCarry = JobDriver_HaulMultipleToTransporter.ComputeHandCarryCount(
+            jobCount: 10,
+            carriedOverShortfall: 0,
+            stackCount: 10,
+            availableStackSpace: -3
+        );
+
+        Expect.AreEqual(0, countToCarry);
     }
 }
