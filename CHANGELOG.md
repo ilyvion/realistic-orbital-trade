@@ -63,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed loading a save where a sold item could no longer be found leaving a partly loaded trade unable to finish. A sale split across several shuttles could require goods or pawns already aboard one shuttle on another, and a stack already partly loaded was required in too small an amount.
 - Fixed sold packed furniture that was destroyed before loading being listed as a 'minified thing' in the lost-goods letter and the shuttle's inspect text instead of by its name. Different lost furniture of the same quality was also combined into one entry.
 - Fixed sold items with a condition, such as weapons or apparel, getting mixed up when one was damaged until it matched the condition of another sold item. Renegotiating it away could leave the shuttle waiting for an item that no longer existed, and losing it went unnoticed instead of asking you to renegotiate. When you reduce a trade row while renegotiating, items too damaged for the shuttle to accept now come off the sale first.
+- Fixed a sold item with a condition, such as a weapon or apparel, losing its protection from other colony jobs once the shuttles had landed if it was damaged until it matched the condition of another sold item.
 
 ## [0.16.0] - 2026-10-31
 

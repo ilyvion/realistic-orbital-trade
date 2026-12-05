@@ -90,7 +90,16 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
 
         var rowThing = MinifiedFormOf(tradeable.AnyThing);
         // A row groups items further apart in condition than one requirement allows.
-        List<Thing> rowThings = [.. tradeable.thingsColony.Select(MinifiedFormOf)];
+        List<ThingDefCountWithRequirements> entries =
+        [
+            .. ToTraderTradeShuttleComps.SelectMany(comp => comp.requiredSpecificItems),
+        ];
+        List<Func<ThingDefCountWithRequirements, bool>> rowRequirements =
+        [
+            .. tradeable
+                .thingsColony.Select(MinifiedFormOf)
+                .Select(thing => IsRequirementInItsConditionFor(thing, entries)),
+        ];
         var needed = 0;
         foreach (
             var ship in ToTraderTransportShips.Where(ship => ship.shipThing is { Destroyed: false })
@@ -105,7 +114,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             {
                 remaining += CompTradeShuttle
                     .ComputeRemaining(tradeShuttle.requiredSpecificItems, loaded)
-                    .Where(item => rowThings.Any(item.Matches))
+                    .Where(item => rowRequirements.Any(isRequirement => isRequirement(item)))
                     .Sum(item => item.count);
             }
             if (ship.shipThing.Map is { } map)
@@ -967,12 +976,27 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
         [
             .. ToTraderTradeShuttleComps.SelectMany(comp => comp.requiredSpecificItems),
         ];
-        var soldHitPoints = SoldHitPointsOf(thing);
-        return soldHitPoints.HasValue
-            && entries.Any(item => item.MatchesAtHitPoints(thing, soldHitPoints.Value))
-                ? item => item.MatchesAtHitPoints(thing, soldHitPoints.Value)
-            : entries.Any(item => item.Matches(thing)) ? item => item.Matches(thing)
+        var isRequirement = IsRequirementInItsConditionFor(thing, entries);
+        return entries.Any(isRequirement)
+            ? isRequirement
             : item => item.MatchesIgnoringHitPoints(thing);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="thing"/> can have been sold under a required-cargo entry: one that
+    /// matches the condition it was sold in, else one it still matches.
+    /// </summary>
+    private Func<ThingDefCountWithRequirements, bool> IsRequirementInItsConditionFor(
+        Thing thing,
+        IReadOnlyList<ThingDefCountWithRequirements> entries
+    )
+    {
+        var soldHitPoints = SoldHitPointsOf(thing);
+        return
+            soldHitPoints.HasValue
+            && entries.Any(item => item.MatchesAtHitPoints(thing, soldHitPoints.Value))
+            ? item => item.MatchesAtHitPoints(thing, soldHitPoints.Value)
+            : item => item.Matches(thing);
     }
 
     /// <summary>

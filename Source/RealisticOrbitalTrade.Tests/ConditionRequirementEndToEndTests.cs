@@ -269,6 +269,39 @@ internal sealed class ConditionRequirementEndToEndTests
         ExpectOnlyRequired(scene, intact);
     }
 
+    private static IEnumerator ExpectARowWithAnItemThatDriftedToNeedBoth(bool driftTheFirstSold)
+    {
+        using var scene = new TradeScene(Find.CurrentMap, traderKind: "Orbital_CombatSupplier");
+        Thing drifted = null!;
+        Thing intact = null!;
+        yield return SellAndDriftIntoTheOther(
+            scene,
+            driftTheFirstSold,
+            (changed, other) => (drifted, intact) = (changed, other)
+        );
+        var agreement = scene.TradeAgreement!;
+        var row = new Tradeable();
+        row.AddThing(intact, Transactor.Colony);
+        row.AddThing(drifted, Transactor.Colony);
+
+        Expect.AreEqual(2, agreement.StillNeededFromColony(row), "A pistol isn't needed");
+
+        agreement.ReleaseReservationsBeyondNeed();
+
+        Expect.AreEqual(1, agreement.ReservedCountFor(intact), "The intact pistol was released");
+        Expect.AreEqual(1, agreement.ReservedCountFor(drifted), "The drifted pistol was released");
+    }
+
+    // Regression guard: a row's need counted only the requirements its items matched in their
+    // current condition, so an item that drifted into another's condition left its own out.
+    [Test]
+    public static IEnumerator ARowStillNeedsTheFirstSoldItemAfterItDrifted() =>
+        ExpectARowWithAnItemThatDriftedToNeedBoth(driftTheFirstSold: true);
+
+    [Test]
+    public static IEnumerator ARowStillNeedsTheSecondSoldItemAfterItDrifted() =>
+        ExpectARowWithAnItemThatDriftedToNeedBoth(driftTheFirstSold: false);
+
     // Regression guard: rebuilding required cargo, as when a sold item is found missing on load,
     // required each item in its current condition, so one that had drifted counted as loadable.
     [Test]
