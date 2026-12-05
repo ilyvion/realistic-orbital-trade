@@ -293,6 +293,34 @@ internal sealed class TradeAgreementInFlightTests
     }
 
     [Test]
+    public static IEnumerator StillNeededFromColonyLeavesOutStockAwayFromTheShuttlesMap()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.PlaceOnMap(steel, 100);
+        scene.StopColonistsHauling();
+
+        yield return scene.SellAndWaitForLanding(steel, 100);
+        var agreement = scene.TradeAgreement!;
+        var caravanStock = ThingMaker.MakeThing(steel);
+        caravanStock.stackCount = 100;
+        var caravanRow = new Tradeable();
+        caravanRow.AddThing(caravanStock, Transactor.Colony);
+        var mapRow = new Tradeable();
+        foreach (var stack in scene.Map.listerThings.ThingsOfDef(steel))
+        {
+            mapRow.AddThing(stack, Transactor.Colony);
+        }
+
+        Expect.AreEqual(100, agreement.StillNeededFromColony(mapRow), "The shuttle needs nothing");
+        Expect.AreEqual(
+            0,
+            agreement.StillNeededFromColony(caravanRow),
+            "Stock off the shuttle's map was withheld"
+        );
+    }
+
+    [Test]
     public static IEnumerator UnsoldCountIsWhatIsLeftOfAStackAfterWhatWasSoldFromIt()
     {
         var steel = RimWorld.ThingDefOf.Steel;

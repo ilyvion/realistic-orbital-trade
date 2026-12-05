@@ -71,15 +71,21 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
     /// <summary>
     /// How much of <paramref name="tradeable"/>'s colony stock this trade still has to take from
     /// the colony: what is reserved for it until its shuttles land, then what the landed shuttles
-    /// still need loaded beyond what haulers are already carrying to them.
+    /// still need loaded beyond what haulers are already carrying to them. Stock away from the
+    /// shuttles' map, such as a caravan's, is never needed.
     /// </summary>
     internal int StillNeededFromColony(Tradeable tradeable)
     {
-        if (!ToTraderTransportShips.Any(ship => ship.shipThing is { Spawned: true }))
+        if (FirstSpawnedToTraderShuttle is not { } landedShuttle)
         {
             return tradeable.thingsColony.Sum(thing =>
                 Math.Min(ReservedCountFor(thing), thing.stackCount)
             );
+        }
+
+        if (!tradeable.thingsColony.Any(thing => thing.MapHeld == landedShuttle.Map))
+        {
+            return 0;
         }
 
         var rowThing = MinifiedFormOf(tradeable.AnyThing);
