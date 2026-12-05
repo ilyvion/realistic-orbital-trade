@@ -55,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed spare stock not replacing a sold item with a condition, such as a weapon or apparel, when the item was destroyed by damage, which forced a renegotiation even when the colony had an equivalent one.
 - Fixed an error when renegotiating a colonist, prisoner or animal off a sale split across several shuttles before all of them had landed, which left the rest of the renegotiated deal, such as the payment, unapplied.
 - Fixed goods and silver held by a caravan, or by a colony on another map, being hidden from trade while a trade shuttle was waiting for goods of the same kind. A caravan could appear to have less silver than it carried, or be unable to sell some goods at all.
+- Fixed sold goods a colonist was about to carry to a trade shuttle losing their protection from other colony jobs when the colonist was interrupted, drafted or downed before picking them up, so other colonists could eat, wear or use them.
 
 ## [0.16.0] - 2026-10-31
 

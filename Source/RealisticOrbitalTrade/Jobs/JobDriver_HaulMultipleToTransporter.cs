@@ -188,41 +188,116 @@ internal class JobDriver_HaulMultipleToTransporter : JobDriver
     // Safety net for a job that ends mid-trip (cancelled, pawn downed/drafted, reservation lost,
     // etc.): anything already split off a colony stack and stashed in the pawn's inventory for
     // later delivery (see takeThing/_carriedThings above) has no other job that will ever come
-    // back for it, so left alone the pawn would carry it around indefinitely. Registered via
-    // AddFinishAction, so this also runs on a normal finish, where _carriedThings is already
-    // empty by construction (see pullNextCarriedThing) and this is a no-op.
+    // back for it, so left alone the pawn would carry it around indefinitely; and sold goods this
+    // job claimed but never picked up get their trade protection back. Registered via
+    // AddFinishAction, so this also runs on a normal finish, where nothing is left in inventory
+    // or unpicked and this is a no-op.
     // JobDriver.AddFinishAction takes Action<JobCondition> from v1.5 onward, but plain Action on
     // v1.4 - the delegate signature registered here has to match whichever this target actually
     // builds against.
 #if v1_5_OR_GREATER
     private void EjectUndeliveredCargo(JobCondition condition)
     {
-        if (_carriedThings.Count == 0)
+        if (_carriedThings.Count > 0)
         {
-            return;
+            DebugLog(() =>
+                $"EjectUndeliveredCargo: job ended ({condition}) with {_carriedThings.Count} "
+                + "item(s) still in inventory - dropping them."
+            );
+            EjectUndeliveredCargoCore();
         }
-
-        DebugLog(() =>
-            $"EjectUndeliveredCargo: job ended ({condition}) with {_carriedThings.Count} "
-            + "item(s) still in inventory - dropping them."
-        );
-        EjectUndeliveredCargoCore();
+        ProtectUnpickedClaims();
     }
 #else
     private void EjectUndeliveredCargo()
     {
-        if (_carriedThings.Count == 0)
+        if (_carriedThings.Count > 0)
+        {
+            DebugLog(() =>
+                $"EjectUndeliveredCargo: job ended with {_carriedThings.Count} item(s) still in "
+                + "inventory - dropping them."
+            );
+            EjectUndeliveredCargoCore();
+        }
+        ProtectUnpickedClaims();
+    }
+#endif
+
+    // ReserveForHaul released these claims' trade protection, and nothing else restores it.
+    private void ProtectUnpickedClaims()
+    {
+        var transporter = Transporter;
+        var tradeAgreement = TradeAgreement;
+        if (transporter == null || tradeAgreement == null)
         {
             return;
         }
 
-        DebugLog(() =>
-            $"EjectUndeliveredCargo: job ended with {_carriedThings.Count} item(s) still in "
-            + "inventory - dropping them."
+        var claims = UnpickedClaims(
+            job.GetTarget(TargetIndex.A).Thing,
+            job.count,
+            job.GetTargetQueue(TargetIndex.A),
+            job.countQueue,
+            _pendingMassShortfall,
+            thing =>
+                pawn.carryTracker.innerContainer.Contains(thing)
+                || pawn.inventory.innerContainer.Contains(thing)
         );
-        EjectUndeliveredCargoCore();
+        foreach (var (thing, count) in claims)
+        {
+            DebugLog(() =>
+                $"ProtectUnpickedClaims: re-protecting {thing.LabelCap} x{count} never picked up."
+            );
+            tradeAgreement.ProtectDroppedCargo(transporter, thing, count);
+        }
     }
-#endif
+
+    /// <summary>
+    /// What a hauling job claimed and never picked up, summed per thing: the current target while
+    /// it's still at its source, every queued pickup, and mass shortfalls left in their source
+    /// stacks. Pawns and destroyed things are left out.
+    /// </summary>
+    internal static List<(Thing thing, int count)> UnpickedClaims(
+        Thing? target,
+        int targetCount,
+        IList<LocalTargetInfo>? queue,
+        IList<int>? countQueue,
+        IReadOnlyDictionary<Thing, int> massShortfall,
+        Func<Thing, bool> pickedUp
+    )
+    {
+        List<(Thing thing, int count)> claims = [];
+        void add(Thing? thing, int count)
+        {
+            if (thing == null || count <= 0 || thing is Pawn || thing.Destroyed || pickedUp(thing))
+            {
+                return;
+            }
+            var index = claims.FindIndex(claim => claim.thing == thing);
+            if (index >= 0)
+            {
+                claims[index] = (thing, claims[index].count + count);
+            }
+            else
+            {
+                claims.Add((thing, count));
+            }
+        }
+
+        add(target, targetCount);
+        if (queue != null && countQueue != null)
+        {
+            for (var i = 0; i < queue.Count && i < countQueue.Count; i++)
+            {
+                add(queue[i].Thing, countQueue[i]);
+            }
+        }
+        foreach (var shortfall in massShortfall)
+        {
+            add(shortfall.Key, shortfall.Value);
+        }
+        return claims;
+    }
 
     // Drops what's still waiting in inventory, protected from other colony jobs until it's hauled
     // again - see Patch/Rimworld_DroppedHauledCargo.cs.

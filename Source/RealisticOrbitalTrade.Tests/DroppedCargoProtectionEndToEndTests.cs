@@ -24,6 +24,13 @@ internal sealed class DroppedCargoProtectionEndToEndTests
     private static bool IsHauling(Pawn pawn) =>
         JobDriver_HaulMultipleToTransporter.HaulingTransporter(pawn) != null;
 
+    // What the hauler's job claimed from stacks still lying on the map.
+    private static int ClaimedOnMap(Pawn pawn) =>
+        JobDriver_HaulMultipleToTransporter
+            .ClaimedThings(pawn)
+            .Where(claim => claim.thing is { Spawned: true })
+            .Sum(claim => claim.count);
+
     // Dropping the inventory places each stack before the job forgets it, so what is still counted
     // as on its way to the shuttle must leave out stacks already on the ground or merged away.
     [Test]
@@ -62,11 +69,12 @@ internal sealed class DroppedCargoProtectionEndToEndTests
 
         var carried = hauler.carryTracker.CarriedThing;
         var dropped = InHand(hauler) + InInventory(hauler);
+        var claimed = ClaimedOnMap(hauler);
         var protectedBefore = scene.ProtectedOnMap(steel);
         hauler.jobs.EndCurrentJob(JobCondition.InterruptForced, startNewJob: false);
 
         Expect.AreEqual(
-            protectedBefore + dropped,
+            protectedBefore + dropped + claimed,
             scene.ProtectedOnMap(steel),
             "The dropped steel isn't protected for the trade"
         );
@@ -75,6 +83,47 @@ internal sealed class DroppedCargoProtectionEndToEndTests
             Expect.IsFalse(
                 scene.SpawnPawn().CanReserve(carried),
                 "A bystander can reserve the dropped steel"
+            );
+        }
+
+        yield return scene.WaitForQuestToEnd();
+        scene.ExpectSaleCompleted();
+    }
+
+    [Test]
+    public static IEnumerator AHaulerInterruptedBeforePickingUpLeavesItsClaimsProtected()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.PlaceOnMap(steel, SteelToSell);
+        yield return scene.SellAndWaitForLanding(steel, SteelToSell);
+
+        Pawn? hauler = null;
+        yield return scene.WaitForColonist(
+            p => IsHauling(p) && InHand(p) == 0 && InInventory(p) == 0 && ClaimedOnMap(p) > 0,
+            p => hauler = p
+        );
+        Expect.IsNotNull(hauler, "No colonist ever set out to pick up sold steel");
+        if (hauler == null)
+        {
+            yield break;
+        }
+
+        var target = hauler.CurJob.targetA.Thing;
+        var claimed = ClaimedOnMap(hauler);
+        var protectedBefore = scene.ProtectedOnMap(steel);
+        hauler.jobs.EndCurrentJob(JobCondition.InterruptForced, startNewJob: false);
+
+        Expect.AreEqual(
+            protectedBefore + claimed,
+            scene.ProtectedOnMap(steel),
+            "The steel the hauler claimed isn't protected for the trade again"
+        );
+        if (target is { Spawned: true } && scene.TradeAgreement!.ReservedCountFor(target) > 0)
+        {
+            Expect.IsFalse(
+                scene.SpawnPawn().CanReserve(target),
+                "A bystander can reserve the claimed steel"
             );
         }
 
