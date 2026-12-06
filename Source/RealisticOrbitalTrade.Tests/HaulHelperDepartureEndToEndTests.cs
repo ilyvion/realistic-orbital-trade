@@ -38,6 +38,48 @@ internal sealed class HaulHelperDepartureEndToEndTests
     }
 
     [Test]
+    public static IEnumerator KillingAHaulHelperHasTheShuttleTakeTheOthersBack()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.PlaceOnMap(Steel, SteelToSell);
+        scene.StopColonistsHauling();
+
+        yield return scene.SellAndWaitForLanding(Steel, SteelToSell, HaulHelpersHired);
+        yield return scene.TickUntil(() => scene.LoadedInShuttles(Steel) > 0);
+        Expect.IsTrue(scene.LoadedInShuttles(Steel) > 0, "The haul helpers loaded no steel");
+        var killed = scene.HaulHelpersOnMap.FirstOrDefault();
+        Expect.IsNotNull(killed, "No haul helpers came down");
+        if (killed == null)
+        {
+            yield break;
+        }
+
+        ShootDead(killed, scene.Negotiator);
+        Expect.IsTrue(killed.Dead, $"{killed} survived being shot");
+        yield return WatchHaulHelpersLeave(scene, [killed], out var leaving);
+
+        ExpectHaulHelpersBoarded(scene, leaving);
+    }
+
+    private const int ShotDamage = 20;
+    private const int ShotsBeforeKilling = 5;
+
+    private static void ShootDead(Pawn pawn, Pawn shooter)
+    {
+        for (var shot = 0; shot < ShotsBeforeKilling && !pawn.Dead; shot++)
+        {
+            _ = pawn.TakeDamage(Shot(shooter));
+        }
+        if (!pawn.Dead)
+        {
+            pawn.Kill(Shot(shooter));
+        }
+    }
+
+    private static DamageInfo Shot(Pawn shooter) =>
+        new(DamageDefOf.Bullet, ShotDamage, armorPenetration: 1f, instigator: shooter);
+
+    [Test]
     public static IEnumerator CancellingTheTradeHasTheShuttleTakeTheHaulHelpersBack()
     {
         using var scene = new TradeScene(Find.CurrentMap);
