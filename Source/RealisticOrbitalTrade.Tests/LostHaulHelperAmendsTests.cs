@@ -1,4 +1,5 @@
 using DevTools.Testing;
+using RealisticOrbitalTrade.Comps;
 using RealisticOrbitalTrade.Dialogs;
 using RealisticOrbitalTrade.HaulHelpers;
 using RealisticOrbitalTrade.Quests;
@@ -141,6 +142,35 @@ internal sealed class LostHaulHelperAmendsTests
         GenGuest.PrisonerRelease(pawn);
 
         Expect.IsEmpty(GameComponent.LostHaulHelpers, "Releasing a haul helper is charged for");
+    }
+
+    // An arrested haul helper who walks off the map has returned to the guild: they're no longer
+    // owed back, charged for, or waited for by an amends shuttle.
+    [Test]
+    public static void AnArrestedHaulHelperEscapingCountsAsReturned()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        var pawn = SpawnArrestedHaulHelper(scene);
+
+        pawn.ExitMap(false, Rot4.Invalid);
+        foreach (
+            var colonist in PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive_Colonists
+        )
+        {
+            colonist.needs?.mood?.thoughts.memories.RemoveMemoriesOfDef(
+                ThoughtDefOf.ColonyPrisonerEscaped
+            );
+        }
+
+        Expect.IsFalse(
+            GameComponent.ArrestedHaulHelpers.Contains(pawn),
+            "An escaped haul helper is still owed back"
+        );
+        Expect.IsEmpty(GameComponent.LostHaulHelpers, "An escaped haul helper is charged for");
+        Expect.IsFalse(pawn.IsPrisonerOfColony, "An escaped haul helper is still a prisoner");
+        List<Pawn> requiredPawns = [pawn];
+        CompTradeShuttle.ReleaseUnavailableRequiredPawns(requiredPawns, new ThingOwner<Thing>());
+        Expect.IsEmpty(requiredPawns, "An amends shuttle still waits for an escaped haul helper");
     }
 
     // Each lost haul helper adds what the trader would charge for it to the silver owed.

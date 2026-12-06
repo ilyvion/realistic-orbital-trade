@@ -354,6 +354,18 @@ internal static class HaulHelperUtility
     }
 
     /// <summary>
+    /// Counts <paramref name="pawn"/>, an arrested haul helper who escaped, as returned to the guild,
+    /// freeing them and no longer requiring them for making amends.
+    /// </summary>
+    internal static void Notify_PrisonerEscaped(Pawn pawn)
+    {
+        if (RealisticOrbitalTradeGameComponent.Current.ArrestedHaulHelpers.Remove(pawn))
+        {
+            pawn.guest?.SetGuestStatus(null);
+        }
+    }
+
+    /// <summary>
     /// Whether giving <paramref name="pawn"/> <paramref name="newFaction"/> takes an arrested haul
     /// helper out of the guild for good (recruited, enslaved or sold).
     /// </summary>

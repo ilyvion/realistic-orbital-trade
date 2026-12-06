@@ -75,6 +75,14 @@ internal static class Rimworld_Thing_SetFactionDirect
     }
 }
 
+/// <summary>An arrested haul helper who escapes counts as returned to the guild.</summary>
+[HarmonyPatch(typeof(GuestUtility), nameof(GuestUtility.Notify_PrisonerEscaped))]
+internal static class Rimworld_GuestUtility_Notify_PrisonerEscaped
+{
+    private static void Postfix(Pawn prisoner) =>
+        HaulHelperUtility.Notify_PrisonerEscaped(prisoner);
+}
+
 /// <summary>
 /// Asks the player to confirm the first order to arrest or capture a haul helper, since doing so
 /// blacklists the colony.
