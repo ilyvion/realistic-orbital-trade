@@ -270,7 +270,7 @@ internal sealed class MissingCargoEndToEndTests
             "A colonist in a mental state respects the forbidden door"
         );
         Expect.IsFalse(
-            CompTradeShuttle.ReachableByLoaders(scene.Map, null)(stack),
+            CompTradeShuttle.ReachableByLoaders(scene.Map, null, null)(stack),
             "A colonist who can't work counted as able to load"
         );
     }

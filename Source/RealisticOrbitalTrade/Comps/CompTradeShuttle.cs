@@ -39,9 +39,9 @@ internal class CompTradeShuttle : ThingComp
     internal List<Pawn> haulHelpersAboard = [];
     private int ticksUntilNextHaulHelper;
 
-    // What this shuttle is still owed that colonists can't currently haul, item by item. Recomputed
-    // each time CheckAutoload runs (whenever loading is actively in progress), rather than tracked
-    // as saved state - a stale value left over from before a save/load is corrected within a few
+    // What this shuttle is still owed that its loaders can't currently haul, item by item.
+    // Recomputed each time CheckAutoload runs (whenever loading is actively in progress), rather
+    // than tracked as saved state - a stale value left over from before a save/load is corrected within a few
     // seconds by the next tick, same as everything else CheckAutoload derives.
     internal readonly List<RequiredItemShortfall> requiredItemShortfalls = [];
 
@@ -467,46 +467,55 @@ internal class CompTradeShuttle : ThingComp
             ComputeRemaining(requiredSpecificItems, Transporter.innerContainer),
             CalculateRemainingGenericItems(Shuttle.requiredItems, Transporter.innerContainer),
             Utils.ThingsCarriedTowardTransporter(Transporter, map),
-            parent.Spawned && IsCutOffFromLoaders(parent),
-            ReachableByLoaders(map, parent.Spawned ? parent : null),
+            parent.Spawned && IsCutOffFromLoaders(parent, tradeAgreement),
+            ReachableByLoaders(map, parent.Spawned ? parent : null, tradeAgreement),
             parent.Spawned
         );
 
-    private static List<Pawn> PawnsAbleToLoad(Map map) =>
+    /// <summary>
+    /// The pawns on <paramref name="map"/> able to load the shuttles of
+    /// <paramref name="tradeAgreement"/>: the colony's, and the trade's haul helpers.
+    /// </summary>
+    private static List<Pawn> PawnsAbleToLoad(Map map, TradeAgreement? tradeAgreement) =>
         [
             .. map
                 .mapPawns.SpawnedPawnsInFaction(Faction.OfPlayer)
-                .Where(pawn =>
-                    pawn.workSettings is { EverWork: true }
-                    && !pawn.Downed
-                    && !pawn.InMentalState
-                    && !pawn.WorkTypeIsDisabled(WorkTypeDefOf.Hauling)
-                    && pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation)
-                ),
+                .Where(pawn => pawn.workSettings is { EverWork: true } && IsFitToLoad(pawn)),
+            .. HaulHelpers
+                .HaulHelperUtility.LoadingHaulHelpers(map, tradeAgreement)
+                .Where(IsFitToLoad),
         ];
+
+    private static bool IsFitToLoad(Pawn pawn) =>
+        !pawn.Downed && !pawn.InMentalState && HaulHelpers.HaulHelperUtility.IsAbleToHaul(pawn);
 
     private static bool CanReachToLoad(Pawn pawn, Thing shuttle) =>
         pawn.CanReach(shuttle, PathEndMode.Touch, pawn.NormalMaxDanger());
 
     /// <summary>
-    /// Whether the colony has pawns able to load <paramref name="shuttle"/> but none of them can
-    /// get to it.
+    /// Whether there are pawns able to load <paramref name="shuttle"/>, of
+    /// <paramref name="tradeAgreement"/>, but none of them can get to it.
     /// </summary>
-    internal static bool IsCutOffFromLoaders(Thing shuttle)
+    internal static bool IsCutOffFromLoaders(Thing shuttle, TradeAgreement? tradeAgreement)
     {
-        var capable = PawnsAbleToLoad(shuttle.Map);
+        var capable = PawnsAbleToLoad(shuttle.Map, tradeAgreement);
         return capable.Count > 0 && !capable.Any(pawn => CanReachToLoad(pawn, shuttle));
     }
 
     /// <summary>
-    /// Whether a colony pawn able to load <paramref name="shuttle"/>, or any shuttle if it hasn't
-    /// landed yet, can get to a thing. Any pawn able to load counts while none of them can get to
-    /// <paramref name="shuttle"/>. Claims everything is reachable while no pawn is able to load
-    /// anything at all, since the things aren't what's in the way then.
+    /// Whether a pawn able to load <paramref name="shuttle"/> (any shuttle of
+    /// <paramref name="tradeAgreement"/> if it hasn't landed yet) can get to a thing. Any pawn able
+    /// to load counts while none of them can get to <paramref name="shuttle"/>. Claims everything
+    /// is reachable while no pawn is able to load anything at all, since the things aren't what's
+    /// in the way then.
     /// </summary>
-    internal static Func<Thing, bool> ReachableByLoaders(Map map, Thing? shuttle)
+    internal static Func<Thing, bool> ReachableByLoaders(
+        Map map,
+        Thing? shuttle,
+        TradeAgreement? tradeAgreement
+    )
     {
-        var capable = PawnsAbleToLoad(map);
+        var capable = PawnsAbleToLoad(map, tradeAgreement);
         if (capable.Count == 0)
         {
             return _ => true;

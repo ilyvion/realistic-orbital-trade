@@ -1645,7 +1645,7 @@ internal class TradeAgreement : IExposable, ILoadReferenceable, IThingHolder
             return false;
         }
 
-        var reachable = CompTradeShuttle.ReachableByLoaders(map, shuttle);
+        var reachable = CompTradeShuttle.ReachableByLoaders(map, shuttle, this);
         var claimedByOtherTrades = Tradeable_Withheld.StacksClaimedByOtherTrades(this);
         var sendableItems = SellableColonyItems(map, tradeShip)
             .Where(candidate => candidate.def == thing.def && reachable(candidate))

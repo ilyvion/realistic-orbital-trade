@@ -11,7 +11,7 @@ internal enum RequiredItemShortfallReason
 }
 
 /// <summary>
-/// Part of a trade shuttle's required cargo that colonists can't currently haul, and why.
+/// Part of a trade shuttle's required cargo that its loaders can't currently haul, and why.
 /// </summary>
 internal sealed class RequiredItemShortfall(
     ThingDefCountWithRequirements item,
@@ -73,7 +73,7 @@ internal sealed class ShuttleCargoNeed(
     internal bool IsCutOffFromLoaders { get; } = isCutOffFromLoaders;
 
     /// <summary>
-    /// Whether any colonist's reach counts for this shuttle, because none has a path to it yet.
+    /// Whether any loader's reach counts for this shuttle, because none has a path to it yet.
     /// </summary>
     internal bool HasNoLoadersOfItsOwn { get; } = isCutOffFromLoaders || !hasLanded;
 
@@ -95,7 +95,7 @@ internal sealed class ShuttleCargoNeed(
 }
 
 /// <summary>
-/// Works out what a trade's shuttles are owed that colonists can't haul, counting each unit of
+/// Works out what a trade's shuttles are owed that their loaders can't haul, counting each unit of
 /// colony stock towards one requirement only.
 /// </summary>
 internal sealed class RequiredItemShortfallCalculator(
@@ -139,9 +139,9 @@ internal sealed class RequiredItemShortfallCalculator(
         var requirements = BuildRequirements(shuttles);
         var shortfalls = shuttles.Select(_ => new List<RequiredItemShortfall>()).ToList();
 
-        // Everything colonists can haul is handed out first, so stock they can't haul only ever
+        // Everything loaders can haul is handed out first, so stock they can't haul only ever
         // explains what's left over. Shuttles without loaders of their own claim last, since any
-        // colonist's reach counts for them, which can include all another shuttle's loaders can get.
+        // loader's reach counts for them, which can include all another shuttle's loaders can get.
         foreach (
             var requirement in requirements.OrderBy(r => shuttles[r.Shuttle].HasNoLoadersOfItsOwn)
         )

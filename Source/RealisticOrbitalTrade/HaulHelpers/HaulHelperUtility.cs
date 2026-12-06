@@ -236,6 +236,22 @@ internal static class HaulHelperUtility
         return pawn!;
     }
 
+    /// <summary>
+    /// The haul helpers of <paramref name="tradeAgreement"/> on <paramref name="map"/> that are
+    /// loading its shuttles.
+    /// </summary>
+    internal static IEnumerable<Pawn> LoadingHaulHelpers(Map map, TradeAgreement? tradeAgreement) =>
+        tradeAgreement == null
+            ? []
+            : map
+                .lordManager.lords.Where(lord =>
+                    lord.LordJob is LordJob_HaulHelpers job
+                    && job.tradeAgreement == tradeAgreement
+                    && lord.CurLordToil is LordToil_HaulTradeGoods
+                )
+                .SelectMany(lord => lord.ownedPawns)
+                .Where(pawn => pawn.Spawned && pawn.Map == map && !pawn.IsPrisoner);
+
     internal static bool IsAbleToHaul(Pawn pawn) =>
         !pawn.WorkTypeIsDisabled(WorkTypeDefOf.Hauling)
         && pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation);

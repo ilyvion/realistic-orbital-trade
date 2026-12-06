@@ -748,6 +748,10 @@ internal sealed class TradeScene : IDisposable
             }
         }
 
+        // The occupant goes in first, since it can be a pawn standing where a wall goes.
+        var freeCells = walkway.EdgeCells.Where(cell => cell.Standable(Map)).ToList();
+        MoveColonist(occupant, freeCells[0]);
+
         foreach (var cell in ring.EdgeCells)
         {
             var wall = GenSpawn.Spawn(
@@ -759,8 +763,6 @@ internal sealed class TradeScene : IDisposable
             spawned.Add(wall);
         }
 
-        var freeCells = walkway.EdgeCells.Where(cell => cell.Standable(Map)).ToList();
-        MoveColonist(occupant, freeCells[0]);
         stack.DeSpawn();
         _ = GenSpawn.Spawn(stack, freeCells[1], Map);
     }
