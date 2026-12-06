@@ -1,6 +1,7 @@
 using DevTools.Testing;
 using RealisticOrbitalTrade.Comps;
 using RealisticOrbitalTrade.HaulHelpers;
+using RimWorld.Planet;
 using Verse.AI;
 
 namespace RealisticOrbitalTrade.Tests;
@@ -65,6 +66,7 @@ internal sealed class TradeScene : IDisposable
     private readonly HashSet<Letter> lettersBefore = [.. Find.LetterStack.LettersListForReading];
     private readonly List<TradeShip> otherTraders = [];
     private Map? otherMap;
+    private Settlement? otherColony;
     private int ticked;
 
     // The game draws from Rand every frame as well as every tick, and how many frames pass depends
@@ -320,6 +322,42 @@ internal sealed class TradeScene : IDisposable
         );
         pawn.DeSpawn();
         _ = GenSpawn.Spawn(pawn, otherMap.Center, otherMap);
+    }
+
+    // Sends a pawn to an empty map of a second colony on its own world tile, removed with the rest
+    // of the scene. Unlike the pocket map of MoveToOtherMap, a shuttle can land on it.
+    internal void MoveToOtherColony(Pawn pawn)
+    {
+        if (otherColony == null)
+        {
+            otherColony = (Settlement)WorldObjectMaker.MakeWorldObject(WorldObjectDefOf.Settlement);
+            otherColony.SetFaction(Faction.OfPlayer);
+            otherColony.Tile = TileFinder.RandomSettlementTileFor(Faction.OfPlayer);
+            otherColony.Name = "ROT_TestOtherColony";
+            Find.WorldObjects.Add(otherColony);
+            _ = MapGenerator.GenerateMap(
+                new IntVec3(30, 1, 30),
+                otherColony,
+                new MapGeneratorDef { defName = "ROT_TestOtherColony", genSteps = [] }
+            );
+        }
+        var map = otherColony.Map;
+        pawn.DeSpawn();
+        _ = GenSpawn.Spawn(pawn, map.Center, map);
+    }
+
+    private void RemoveOtherColony()
+    {
+        if (otherColony == null)
+        {
+            return;
+        }
+        if (otherColony.HasMap)
+        {
+            Current.Game.DeinitAndRemoveMap(otherColony.Map, false);
+        }
+        otherColony.Destroy();
+        Current.Game.CurrentMap = Map;
     }
 
     internal void ReturnFromOtherMap(Pawn pawn)
@@ -1545,6 +1583,7 @@ internal sealed class TradeScene : IDisposable
         DestroySpawnedHaulHelpers();
         previousHaulHelperState.Apply();
         PocketMapUtility.DestroyPocketMap(otherMap);
+        RemoveOtherColony();
         // Removing the colonists can queue an incident too.
         Find.Storyteller.incidentQueue.Clear();
         // Destroying a shuttle or a pawn drops whatever it holds onto the map, so sweep until

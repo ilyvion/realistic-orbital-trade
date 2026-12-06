@@ -13,8 +13,11 @@
                 <li>questDescription-&gt;[offenseDescription] You've contacted one of them and promised to make amends. They'll be sending a shuttle for you to load the items and silver you have chosen to pay back into.[lostHaulHelpersDescription][prisonersDescription]</li>
                 <li>offenseDescription(forHaulHelperOnly&gt;=1,priority=1)-&gt;After having arrested or killed one of the orbital traders' haul helpers, your faction was blacklisted from trading with the orbital traders.</li>
                 <li>offenseDescription-&gt;After having destroyed the shuttle of an orbital trader, your faction was blacklisted from trading with the orbital traders.</li>
-                <li>prisonersDescription(prisonersToReturnCount&gt;=1,priority=1)-&gt; The haul helpers you're holding prisoner must be loaded onto it as well.</li>
-                <li>prisonersDescription-&gt;</li>
+                <li>prisonersDescription-&gt;[prisonersHereDescription][prisonersElsewhereDescription]</li>
+                <li>prisonersHereDescription(prisonersHereCount&gt;=1,priority=1)-&gt; The haul helpers you're holding prisoner must be loaded onto it as well.</li>
+                <li>prisonersHereDescription-&gt;</li>
+                <li>prisonersElsewhereDescription(otherMapShuttleCount&gt;=1,priority=1)-&gt; They're also sending a shuttle to each other place you're holding their haul helpers, for those prisoners to be loaded onto.</li>
+                <li>prisonersElsewhereDescription-&gt;</li>
                 <li>lostHaulHelpersDescription(lostHaulHelpersCount&gt;=1,priority=1)-&gt; The silver includes what the haul helpers who won't be coming back to the guild would cost to buy from a trader.</li>
                 <li>lostHaulHelpersDescription-&gt;</li>
             </rulesStrings>
@@ -23,8 +26,11 @@
             <rulesStrings>
                 <li>introLetterLabel-&gt;Amends offer accepted</li>
                 <li>introLetterText-&gt;We've sent a shuttle for you to load the items and silver you have chosen to pay us back into.[lostHaulHelpersLetterText][prisonersLetterText] Once we've received our things, your blacklisted status will be lifted.\n\nMake sure you don't take too long, the shuttle will leave when we do, and if you have not sent off the items owed to us by then, the amendment offer will be annulled.\n\nBecause you have betrayed us in the past, we've taken steps to discourage you from doing this again by strapping explosives to the shuttle.</li>
-                <li>prisonersLetterText(prisonersToReturnCount&gt;=1,priority=1)-&gt; Load the haul helpers you've taken prisoner onto it too, so they can come home.</li>
-                <li>prisonersLetterText-&gt;</li>
+                <li>prisonersLetterText-&gt;[prisonersHereLetterText][prisonersElsewhereLetterText]</li>
+                <li>prisonersHereLetterText(prisonersHereCount&gt;=1,priority=1)-&gt; Load the haul helpers you've taken prisoner onto it too, so they can come home.</li>
+                <li>prisonersHereLetterText-&gt;</li>
+                <li>prisonersElsewhereLetterText(otherMapShuttleCount&gt;=1,priority=1)-&gt; We've also sent a shuttle to each other place you're holding our haul helpers; load them onto it so they can come home.</li>
+                <li>prisonersElsewhereLetterText-&gt;</li>
                 <li>lostHaulHelpersLetterText(lostHaulHelpersCount&gt;=1,priority=1)-&gt; The silver includes what our haul helpers who won't be coming back would cost to buy from a trader.</li>
                 <li>lostHaulHelpersLetterText-&gt;</li>
                 <li>graceTimeLetterLabel-&gt;Amends offer grace period</li>

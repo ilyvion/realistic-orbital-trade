@@ -323,15 +323,13 @@ internal static class HaulHelperUtility
         && RealisticOrbitalTradeGameComponent.Current.ArrestedHaulHelpers.Contains(pawn);
 
     /// <summary>
-    /// The arrested haul helpers still held prisoner on <paramref name="map"/>, which making amends
-    /// requires returning.
+    /// The arrested haul helpers still held prisoner by the colony, which making amends requires
+    /// returning.
     /// </summary>
-    internal static List<Pawn> PrisonersToReturn(Map map) =>
+    internal static List<Pawn> PrisonersToReturn() =>
         [
             .. RealisticOrbitalTradeGameComponent.Current.ArrestedHaulHelpers.Where(pawn =>
-                pawn is { Dead: false, Destroyed: false }
-                && pawn.IsPrisonerOfColony
-                && pawn.MapHeld == map
+                pawn is { Dead: false, Destroyed: false } && pawn.IsPrisonerOfColony
             ),
         ];
 }

@@ -1,5 +1,6 @@
 using ilyvion.Laboratory.UI;
 using RealisticOrbitalTrade.HaulHelpers;
+using RealisticOrbitalTrade.Quests;
 using RimWorld.QuestGen;
 using RwThingDefOf = RimWorld.ThingDefOf;
 
@@ -24,6 +25,9 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
     private readonly bool _forShuttle;
     private readonly bool _forHaulHelper;
     private readonly List<Pawn> _prisonersToReturn;
+
+    // Prisoners no shuttle can land for, such as ones travelling with a caravan.
+    private readonly List<Pawn> _prisonersOnNoMap;
     private readonly List<LostHaulHelper> _lostHaulHelpers;
 
     private ThingDefCountClass? CurrentThing =>
@@ -47,7 +51,8 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
         var gameComponent = RealisticOrbitalTradeGameComponent.Current;
         _forHaulHelper = gameComponent.BlacklistedForHaulHelper;
         _forShuttle = gameComponent.BlacklistedForShuttle || !_forHaulHelper;
-        _prisonersToReturn = HaulHelperUtility.PrisonersToReturn(tradeShip.Map);
+        _prisonersToReturn = HaulHelperUtility.PrisonersToReturn();
+        _prisonersOnNoMap = [.. _prisonersToReturn.Where(pawn => pawn.MapHeld == null)];
         _lostHaulHelpers = [.. gameComponent.LostHaulHelpers];
 
         _thingDefCounts = !_forShuttle
@@ -201,6 +206,24 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
                 + "RealisticOrbitalTrade.ReturnArrestedHaulHelpers".Translate(
                     _prisonersToReturn.Select(pawn => pawn.LabelShort).ToCommaList(true)
                 );
+            var shuttleMaps = QuestNode_Root_TradeShipMakeAmends.PrisonersByMap(
+                _prisonersToReturn,
+                QuestNode_Root_TradeShipMakeAmends.LandingMapFor(_tradeShip.Map) ?? _tradeShip.Map
+            );
+            if (shuttleMaps.Count > 1)
+            {
+                curNode.text += " " + "RealisticOrbitalTrade.AmendsShuttlesToOtherMaps".Translate();
+            }
+        }
+
+        if (_prisonersOnNoMap.Count > 0)
+        {
+            curNode.text +=
+                "\n\n"
+                + "RealisticOrbitalTrade.ArrestedHaulHelpersOnNoMap".Translate(
+                    _prisonersOnNoMap.Select(pawn => pawn.LabelShort).ToCommaList(true)
+                );
+            return;
         }
 
         var payments = ThingDefPayments.ToList();
@@ -238,6 +261,17 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
     private void SetupNextOptions()
     {
         curNode.options.Clear();
+        if (_prisonersOnNoMap.Count == 0)
+        {
+            AddPaymentOptions();
+        }
+        curNode.options.Add(
+            new("(" + "Disconnect".Translate() + ")") { resolveTree = true, dialog = this }
+        );
+    }
+
+    private void AddPaymentOptions()
+    {
         var currentThing = CurrentThing;
         if (currentThing == null)
         {
@@ -312,10 +346,6 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
                 }
             );
         }
-
-        curNode.options.Add(
-            new("(" + "Disconnect".Translate() + ")") { resolveTree = true, dialog = this }
-        );
     }
 
     public override void DoWindowContents(Rect inRect)
