@@ -1,4 +1,5 @@
 using System.Text;
+using RealisticOrbitalTrade.Quests;
 using RimWorld.Planet;
 using Verse.AI;
 
@@ -122,6 +123,7 @@ internal class CompTradeShuttle : ThingComp
             ReleaseUnavailableRequiredPawns(Shuttle.requiredPawns, Transporter.innerContainer);
             if (!cancelled)
             {
+                HandOffRequiredPawnsHeldElsewhere();
                 StartAutoloading();
             }
         }
@@ -171,6 +173,55 @@ internal class CompTradeShuttle : ThingComp
             pawn == null
             || (!loaded.Contains(pawn) && (pawn.Dead || pawn.Destroyed || !pawn.IsPrisonerOfColony))
         );
+
+    /// <summary>
+    /// Hands each required prisoner held on another map to the amends shuttle waiting for the
+    /// same amends there.
+    /// </summary>
+    internal void HandOffRequiredPawnsHeldElsewhere()
+    {
+        foreach (var pawn in PrisonersHeldElsewhere().ToList())
+        {
+            var map = QuestNode_Root_TradeShipMakeAmends.LandingMapFor(pawn.MapHeld);
+            var target = AmendsShuttlesOfSameQuest()
+                .FirstOrDefault(shuttle => shuttle.parent.Map == map);
+            if (target == null)
+            {
+                continue;
+            }
+            _ = Shuttle.requiredPawns.Remove(pawn);
+            target.Shuttle.requiredPawns.Add(pawn);
+        }
+    }
+
+    /// <summary>Required prisoners not aboard and held anywhere but this shuttle's map.</summary>
+    internal IEnumerable<Pawn> PrisonersHeldElsewhere() =>
+        Shuttle.requiredPawns.Where(pawn =>
+            pawn != null
+            && !Transporter.innerContainer.Contains(pawn)
+            && pawn.MapHeld != parent.MapHeld
+        );
+
+    private List<CompTradeShuttle> AmendsShuttlesOfSameQuest()
+    {
+        if (
+            RealisticOrbitalTradeGameComponent.Current.AmendsQuest
+            is not { State: QuestState.Ongoing } quest
+        )
+        {
+            return [];
+        }
+        List<CompTradeShuttle> shuttles =
+        [
+            .. quest
+                .PartsListForReading.OfType<QuestPart_ReturnHaulHelperPrisoners>()
+                .Select(part => part.shuttle?.TryGetComp<CompTradeShuttle>())
+                .OfType<CompTradeShuttle>(),
+        ];
+        return !shuttles.Contains(this)
+            ? []
+            : [.. shuttles.Where(comp => comp != this && comp.parent.Spawned && !comp.cancelled)];
+    }
 
     public override void PostDraw()
     {
@@ -329,6 +380,22 @@ internal class CompTradeShuttle : ThingComp
                     + ": "
                     + missingLabels.ToCommaList().CapitalizeFirst()
             );
+        }
+
+        if (IsAmendsShuttle)
+        {
+            var prisonersElsewhere = PrisonersHeldElsewhere().ToList();
+            if (prisonersElsewhere.Count > 0)
+            {
+#if v1_6_OR_GREATER
+                _ =
+#endif
+                stringBuilder.AppendInNewLine(
+                    "RealisticOrbitalTrade.AmendsPrisonersHeldElsewhereInspectString".Translate(
+                        prisonersElsewhere.Select(pawn => pawn.LabelShort).ToCommaList()
+                    )
+                );
+            }
         }
 
         var otherShuttlesLoading = tradeAgreement?.OtherShuttlesStillLoading(parent) ?? 0;

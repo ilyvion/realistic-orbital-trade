@@ -127,6 +127,121 @@ internal sealed class AmendsOnSeveralMapsTests
         inPocketMap.Destroy();
     }
 
+    // A prisoner moved after the amends were offered to a map where another of the amends'
+    // shuttles waits is loaded onto that shuttle.
+    [Test]
+    public static IEnumerator APrisonerMovedToAnotherShuttlesMapIsLoadedThere()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        Pawn? here = null;
+        Pawn? elsewhere = null;
+        yield return ArrestTwoAndMoveOne(
+            scene,
+            scene.MoveToOtherColony,
+            (a, b) => (here, elsewhere) = (a, b)
+        );
+        if (here == null || elsewhere == null)
+        {
+            yield break;
+        }
+
+        var (quest, shuttleHere, shuttleElsewhere) = OfferAmendsForPrisonersOnTwoMaps(
+            scene,
+            here,
+            elsewhere
+        );
+        if (quest == null || shuttleHere == null || shuttleElsewhere == null)
+        {
+            yield break;
+        }
+        KeepFromEscaping(here, elsewhere);
+        yield return scene.TickUntil(() => shuttleHere.Spawned && shuttleElsewhere.Spawned);
+
+        scene.MoveToOtherColony(here);
+        yield return scene.TickUntil(() => RequiredPawns(shuttleElsewhere).Contains(here));
+        Expect.IsTrue(
+            RequiredPawns(shuttleElsewhere).Contains(here),
+            "The shuttle on the prisoner's new map doesn't require them"
+        );
+        Expect.IsFalse(
+            RequiredPawns(shuttleHere).Contains(here),
+            "The shuttle on the prisoner's old map still requires them"
+        );
+
+        here.DeSpawn();
+        elsewhere.DeSpawn();
+        var loaded = shuttleElsewhere.TryGetComp<CompTransporter>().innerContainer;
+        _ = loaded.TryAdd(here);
+        _ = loaded.TryAdd(elsewhere);
+        yield return scene.TickUntil(() => !shuttleElsewhere.Spawned);
+        Expect.IsFalse(shuttleElsewhere.Spawned, "The loaded shuttle didn't leave");
+        Expect.IsFalse(
+            GameComponent.ArrestedHaulHelpers.Contains(here),
+            "The moved haul helper is still owed back"
+        );
+
+        shuttleHere.TryGetComp<CompTradeShuttle>().cancelTradeAction?.Invoke();
+    }
+
+    // A prisoner moved after the amends were offered to a map no amends shuttle waits on stays
+    // required by their shuttle, which says they have to be brought back.
+    [Test]
+    public static IEnumerator APrisonerMovedWhereNoShuttleWaitsHasToBeBroughtBack()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        Pawn? first = null;
+        Pawn? second = null;
+        yield return ArrestTwoAndMoveOne(scene, _ => { }, (a, b) => (first, second) = (a, b));
+        if (first == null || second == null)
+        {
+            yield break;
+        }
+
+        var dialog = new Dialog_PayBlacklistRemovalFee(scene.TradeShip, scene.Negotiator);
+        dialog.curNode.options[0].action();
+        var quest = GameComponent.AmendsQuest;
+        var shuttle = quest
+            ?.PartsListForReading.OfType<QuestPart_ReturnHaulHelperPrisoners>()
+            .Select(part => part.shuttle)
+            .SingleOrDefault();
+        Expect.IsNotNull(shuttle, "The amends didn't send a single shuttle");
+        if (shuttle == null)
+        {
+            yield break;
+        }
+        KeepFromEscaping(first, second);
+        yield return scene.TickUntil(() => shuttle.Spawned);
+
+        scene.MoveToOtherColony(second);
+        yield return scene.TickFor(600);
+        Expect.IsTrue(
+            RequiredPawns(shuttle).Contains(second),
+            "The shuttle stopped requiring the moved prisoner"
+        );
+        string broughtBack =
+            "RealisticOrbitalTrade.AmendsPrisonersHeldElsewhereInspectString".Translate(
+                second.LabelShort
+            );
+        var inspectString = shuttle.TryGetComp<CompTradeShuttle>().CompInspectStringExtra() ?? "";
+        Expect.IsTrue(
+            inspectString.Contains(broughtBack, StringComparison.Ordinal),
+            $"The shuttle doesn't say the prisoner has to be brought back: {inspectString}"
+        );
+
+        shuttle.TryGetComp<CompTradeShuttle>().cancelTradeAction?.Invoke();
+        first.Destroy();
+        second.Destroy();
+    }
+
+    // Prisoners outside a prison cell, or on a map without free colonists, walk off the map.
+    private static void KeepFromEscaping(params Pawn[] prisoners)
+    {
+        foreach (var prisoner in prisoners)
+        {
+            _ = prisoner.health.AddHediff(HediffDefOf.Anesthetic);
+        }
+    }
+
     // Hires two haul helpers, arrests both and moves the second with move.
     private static IEnumerator ArrestTwoAndMoveOne(
         TradeScene scene,
