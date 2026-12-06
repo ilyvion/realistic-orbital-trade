@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-06
+
 ### Added
 
 - Haul helpers: when trading with an orbital trader, you can hire up to four for about 80 silver each from the top row of the trade window. They come down in the shuttle that takes your goods to the trader, load the trade's shuttles, and leave with them; the shuttle waits for them to board even if the trade ends early. Arresting or killing one blacklists you with the orbital traders, and haul helpers won't be offered again. To make amends, you load any you hold prisoner onto the amends shuttle and pay a fee, which also covers each one you killed, or that died in your custody or was recruited, enslaved or sold instead of returned. Harming or keeping one while the amends shuttle waits keeps you blacklisted after the amends are made.
@@ -384,7 +386,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First implementation of the mod.
 
-[Unreleased]: https://github.com/ilyvion/realistic-orbital-trade/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/ilyvion/realistic-orbital-trade/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/ilyvion/realistic-orbital-trade/compare/v0.17.0..v0.18.0
 [0.17.0]: https://github.com/ilyvion/realistic-orbital-trade/compare/v0.16.0..v0.17.0
 [0.16.0]: https://github.com/ilyvion/realistic-orbital-trade/compare/v0.15.0..v0.16.0
 [0.15.0]: https://github.com/ilyvion/realistic-orbital-trade/compare/v0.14.2..v0.15.0
