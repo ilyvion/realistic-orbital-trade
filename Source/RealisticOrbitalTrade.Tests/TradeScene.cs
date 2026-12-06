@@ -252,10 +252,10 @@ internal sealed class TradeScene : IDisposable
         }
     }
 
-    // Puts a haul helper of a new haul helper faction on the map, without a trade.
+    // Puts a haul helper on the map, without a trade.
     internal Pawn SpawnHaulHelper()
     {
-        var pawn = HaulHelperUtility.GenerateHaulHelper(HaulHelperUtility.CreateFaction());
+        var pawn = HaulHelperUtility.GenerateHaulHelper(HaulHelperUtility.GetOrCreateFaction());
         var cell = CellFinder.RandomClosewalkCellNear(Map.Center + new IntVec3(3, 0, 3), Map, 8);
         _ = GenSpawn.Spawn(pawn, cell, Map);
         spawnedHaulHelpers.Add(pawn);

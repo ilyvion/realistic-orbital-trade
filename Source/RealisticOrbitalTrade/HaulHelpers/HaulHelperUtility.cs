@@ -76,7 +76,7 @@ internal static class HaulHelperUtility
             return;
         }
 
-        var faction = CreateFaction();
+        var faction = GetOrCreateFaction();
         for (var i = 0; i < tradeAgreement.haulHelperCount; i++)
         {
             var pawn = GenerateHaulHelper(faction);
@@ -180,8 +180,21 @@ internal static class HaulHelperUtility
         shuttle.haulHelpersAboard.Clear();
     }
 
-    internal static Faction CreateFaction()
+    /// <summary>
+    /// The orbital traders' guild faction every haul helper belongs to, created the first time it's
+    /// needed. It's permanent, since vanilla removes a temporary faction while members aboard a
+    /// shuttle or carried as prisoners still need it.
+    /// </summary>
+    internal static Faction GetOrCreateFaction()
     {
+        var existing = Find.FactionManager.FirstFactionOfDef(
+            HaulHelperDefOf.ROT_OrbitalTradersGuild
+        );
+        if (existing != null)
+        {
+            return existing;
+        }
+
         List<FactionRelation> relations = [];
         foreach (var other in Find.FactionManager.AllFactionsListForReading)
         {
@@ -195,7 +208,6 @@ internal static class HaulHelperUtility
             relations,
             true
         );
-        faction.temporary = true;
         Find.FactionManager.Add(faction);
         return faction;
     }
