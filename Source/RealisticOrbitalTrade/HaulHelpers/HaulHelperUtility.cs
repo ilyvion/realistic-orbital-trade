@@ -180,7 +180,7 @@ internal static class HaulHelperUtility
         shuttle.haulHelpersAboard.Clear();
     }
 
-    private static Faction CreateFaction()
+    internal static Faction CreateFaction()
     {
         List<FactionRelation> relations = [];
         foreach (var other in Find.FactionManager.AllFactionsListForReading)
@@ -200,7 +200,7 @@ internal static class HaulHelperUtility
         return faction;
     }
 
-    private static Pawn GenerateHaulHelper(Faction faction)
+    internal static Pawn GenerateHaulHelper(Faction faction)
     {
         Pawn? pawn = null;
         for (var attempt = 0; attempt < GenerationAttempts; attempt++)
@@ -256,12 +256,14 @@ internal static class HaulHelperUtility
     internal static void Notify_Offense(Pawn pawn, bool arrested)
     {
         var gameComponent = RealisticOrbitalTradeGameComponent.Current;
-        gameComponent.HaulHelpersBanned = true;
-        gameComponent.BlacklistedForHaulHelper = true;
-        gameComponent.Standing = Standing.Blacklisted;
+        Blacklist(gameComponent);
         if (arrested && !gameComponent.ArrestedHaulHelpers.Contains(pawn))
         {
             gameComponent.ArrestedHaulHelpers.Add(pawn);
+        }
+        if (!arrested)
+        {
+            Notify_Lost(pawn);
         }
 
         Find.LetterStack.ReceiveLetter(
@@ -279,6 +281,34 @@ internal static class HaulHelperUtility
             pawn
         );
     }
+
+    private static void Blacklist(RealisticOrbitalTradeGameComponent gameComponent)
+    {
+        gameComponent.HaulHelpersBanned = true;
+        gameComponent.BlacklistedForHaulHelper = true;
+        gameComponent.Standing = Standing.Blacklisted;
+    }
+
+    /// <summary>
+    /// Records <paramref name="pawn"/>, a haul helper killed by the colony or lost in its custody,
+    /// as one making amends charges for, and keeps the colony blacklisted until it pays.
+    /// </summary>
+    internal static void Notify_Lost(Pawn pawn)
+    {
+        var gameComponent = RealisticOrbitalTradeGameComponent.Current;
+        _ = gameComponent.ArrestedHaulHelpers.Remove(pawn);
+        gameComponent.LostHaulHelpers.Add(new LostHaulHelper(pawn));
+        Blacklist(gameComponent);
+    }
+
+    /// <summary>
+    /// Whether giving <paramref name="pawn"/> <paramref name="newFaction"/> takes an arrested haul
+    /// helper out of the guild for good (recruited, enslaved or sold).
+    /// </summary>
+    internal static bool IsKeptFromGuild(Pawn pawn, Faction? newFaction) =>
+        IsHaulHelper(pawn)
+        && newFaction?.def != HaulHelperDefOf.ROT_OrbitalTradersGuild
+        && RealisticOrbitalTradeGameComponent.Current.ArrestedHaulHelpers.Contains(pawn);
 
     /// <summary>
     /// The arrested haul helpers still held prisoner on <paramref name="map"/>, which making amends

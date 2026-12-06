@@ -1,0 +1,18 @@
+<TestPlan>
+    <name>Ideology</name>
+    <jobs>
+        <li>
+            <name>Enslaved haul helpers</name>
+            <commandLineArgs>--test --where "class == EnslavedHaulHelperAmendsTests"</commandLineArgs>
+            <loadWithMods>
+                <li>brrainz.harmony</li>
+                <li>ludeon.rimworld</li>
+                <li>ludeon.rimworld.royalty</li>
+                <li>ludeon.rimworld.ideology</li>
+                <li>ilyvion.laboratory</li>
+                <li>ilyvion.realisticorbitaltrade</li>
+            </loadWithMods>
+            <timeOut>300</timeOut>
+        </li>
+    </jobs>
+</TestPlan>

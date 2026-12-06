@@ -35,6 +35,8 @@ internal class QuestNode_Root_TradeShipMakeAmends : QuestNode
         slate.Set("prisonersToReturnCount", prisonersToReturn.Count);
         slate.Set("forHaulHelperOnly", slate.Get("forHaulHelperOnly", 0));
         slate.Set("forHaulHelper", slate.Get("forHaulHelper", 0));
+        var lostHaulHelpersCount = slate.Get("lostHaulHelpersCount", 0);
+        slate.Set("lostHaulHelpersCount", lostHaulHelpersCount);
 
         var transportShip = quest
             .GenerateTransportShip(TransportShipDefOf.Ship_Shuttle, [], shuttle)
@@ -138,7 +140,7 @@ internal class QuestNode_Root_TradeShipMakeAmends : QuestNode
                             text: "[successLetterText]",
                             label: "[successLetterLabel]"
                         );
-                        _ = quest.ForgivePlayerFactionInOrbitalTrade();
+                        _ = quest.ForgivePlayerFactionInOrbitalTrade(lostHaulHelpersCount);
                         _ = quest.End(
                             QuestEndOutcome.Success,
                             signalListenMode: QuestPart.SignalListenMode.OngoingOnly

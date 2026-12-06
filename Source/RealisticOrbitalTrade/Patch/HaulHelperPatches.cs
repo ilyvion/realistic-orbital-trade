@@ -17,20 +17,23 @@ internal static class Rimworld_Pawn_GuestTracker_CapturedBy
 }
 
 /// <summary>
-/// Killing a haul helper blacklists the colony. A helper dying as the colony's prisoner already
-/// got it blacklisted when arrested.
+/// Killing a haul helper blacklists the colony. A helper dying as the colony's prisoner, of any
+/// cause, already got it blacklisted when arrested, and is charged for when making amends.
 /// </summary>
 [HarmonyPatch(typeof(Pawn), nameof(Pawn.Kill))]
 internal static class Rimworld_Pawn_Kill
 {
     private static void Prefix(Pawn __instance, DamageInfo? dinfo)
     {
-        if (
-            !__instance.Dead
-            && HaulHelperUtility.IsHaulHelper(__instance)
-            && !__instance.IsPrisonerOfColony
-            && IsKilledByColony(dinfo)
-        )
+        if (__instance.Dead || !HaulHelperUtility.IsHaulHelper(__instance))
+        {
+            return;
+        }
+        if (__instance.IsPrisonerOfColony)
+        {
+            HaulHelperUtility.Notify_Lost(__instance);
+        }
+        else if (IsKilledByColony(dinfo))
         {
             HaulHelperUtility.Notify_Offense(__instance, false);
         }
@@ -38,6 +41,38 @@ internal static class Rimworld_Pawn_Kill
 
     internal static bool IsKilledByColony(DamageInfo? dinfo) =>
         dinfo?.Instigator?.Faction is { IsPlayer: true };
+}
+
+/// <summary>
+/// Recruiting or selling an arrested haul helper keeps it from the guild, which making amends
+/// charges for.
+/// </summary>
+[HarmonyPatch(typeof(Pawn), nameof(Pawn.SetFaction))]
+internal static class Rimworld_Pawn_SetFaction
+{
+    private static void Prefix(Pawn __instance, Faction? newFaction)
+    {
+        if (HaulHelperUtility.IsKeptFromGuild(__instance, newFaction))
+        {
+            HaulHelperUtility.Notify_Lost(__instance);
+        }
+    }
+}
+
+/// <summary>
+/// Enslaving an arrested haul helper, which clears its hidden faction directly, keeps it from the
+/// guild, which making amends charges for.
+/// </summary>
+[HarmonyPatch(typeof(Thing), nameof(Thing.SetFactionDirect))]
+internal static class Rimworld_Thing_SetFactionDirect
+{
+    private static void Prefix(Thing __instance, Faction? newFaction)
+    {
+        if (__instance is Pawn pawn && HaulHelperUtility.IsKeptFromGuild(pawn, newFaction))
+        {
+            HaulHelperUtility.Notify_Lost(pawn);
+        }
+    }
 }
 
 /// <summary>

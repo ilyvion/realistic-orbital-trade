@@ -1,4 +1,5 @@
 using ilyvion.Laboratory.UI;
+using RealisticOrbitalTrade.HaulHelpers;
 using RimWorld.QuestGen;
 using RwThingDefOf = RimWorld.ThingDefOf;
 
@@ -23,6 +24,7 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
     private readonly bool _forShuttle;
     private readonly bool _forHaulHelper;
     private readonly List<Pawn> _prisonersToReturn;
+    private readonly List<LostHaulHelper> _lostHaulHelpers;
 
     private ThingDefCountClass? CurrentThing =>
         _thingDefCounts.FirstOrDefault(t => !_payForPartsWith.ContainsKey(t.thingDef));
@@ -45,7 +47,8 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
         var gameComponent = RealisticOrbitalTradeGameComponent.Current;
         _forHaulHelper = gameComponent.BlacklistedForHaulHelper;
         _forShuttle = gameComponent.BlacklistedForShuttle || !_forHaulHelper;
-        _prisonersToReturn = HaulHelpers.HaulHelperUtility.PrisonersToReturn(tradeShip.Map);
+        _prisonersToReturn = HaulHelperUtility.PrisonersToReturn(tradeShip.Map);
+        _lostHaulHelpers = [.. gameComponent.LostHaulHelpers];
 
         _thingDefCounts = !_forShuttle
             ? []
@@ -63,25 +66,30 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
         SetupNextOptions();
     }
 
-    private float CalculateCostOf(ThingDefCountClass thingDefCount)
-    {
-        var marketValue = thingDefCount.thingDef.BaseMarketValue;
-        var totalCountMarketValue = marketValue * thingDefCount.count;
-        var priceType = _tradeShip.TraderKind.PriceTypeFor(
+    private float CalculateCostOf(ThingDefCountClass thingDefCount) =>
+        CalculateBuyPrice(
             thingDefCount.thingDef,
-            TradeAction.PlayerBuys
+            thingDefCount.thingDef.BaseMarketValue * thingDefCount.count
         );
+
+    // What the trader would charge to sell the colony the lost haul helper.
+    private float CalculateCostOf(LostHaulHelper lostHaulHelper) =>
+        CalculateBuyPrice(HaulHelperDefOf.ROT_HaulHelperPawn.race, lostHaulHelper.marketValue);
+
+    private float CalculateBuyPrice(ThingDef thingDef, float totalMarketValue)
+    {
+        var priceType = _tradeShip.TraderKind.PriceTypeFor(thingDef, TradeAction.PlayerBuys);
         var priceGainNegotiator = _negotiator.GetStatValue(StatDefOf.TradePriceImprovement);
 
-        return ComputePartsCost(
-            totalCountMarketValue,
+        return ComputeBuyPrice(
+            totalMarketValue,
             priceType.PriceMultiplier(),
             Find.Storyteller.difficulty.tradePriceFactorLoss,
             priceGainNegotiator
         );
     }
 
-    internal static float ComputePartsCost(
+    internal static float ComputeBuyPrice(
         float totalCountMarketValue,
         float priceMultiplier,
         float tradePriceFactorLoss,
@@ -104,6 +112,10 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
     {
         var nominalFee = WealthUtility.PlayerWealth * 0.01f;
         var totalSilver = (_forShuttle ? LaborCost : 0f) + nominalFee;
+        foreach (var lostHaulHelper in _lostHaulHelpers)
+        {
+            totalSilver += CalculateCostOf(lostHaulHelper);
+        }
 
         List<(ThingDef thingDef, int count)> partsToReturn = [];
         foreach (var (thingDefCount, payWith) in ThingDefPayments)
@@ -160,6 +172,15 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
                 + "\n"
                 + fixedCostsText;
         }
+        foreach (var lostHaulHelper in _lostHaulHelpers)
+        {
+            fixedCostsText +=
+                "\n"
+                + "RealisticOrbitalTrade.LostHaulHelperCost".Translate(
+                    lostHaulHelper.name,
+                    CalculateCostOf(lostHaulHelper).ToStringMoney()
+                );
+        }
 
         var introKey =
             _forShuttle && _forHaulHelper
@@ -167,6 +188,11 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
             : _forHaulHelper ? "RealisticOrbitalTrade.PayBlacklistRemovalFeeDialogTextHaulHelper"
             : "RealisticOrbitalTrade.PayBlacklistRemovalFeeDialogText";
         curNode.text = new(introKey.Translate(fixedCostsText));
+
+        if (_lostHaulHelpers.Count > 0)
+        {
+            curNode.text += "\n\n" + "RealisticOrbitalTrade.LostHaulHelpersExplanation".Translate();
+        }
 
         if (_prisonersToReturn.Count > 0)
         {
@@ -223,6 +249,7 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
                         Slate slate = new();
                         slate.Set("thingsToReturn", GetThingsToReturn());
                         slate.Set("prisonersToReturn", _prisonersToReturn);
+                        slate.Set("lostHaulHelpersCount", _lostHaulHelpers.Count);
                         slate.Set("forHaulHelperOnly", _forShuttle ? 0 : 1);
                         slate.Set("forHaulHelper", _forHaulHelper ? 1 : 0);
                         slate.Set("tradeShip", _tradeShip);

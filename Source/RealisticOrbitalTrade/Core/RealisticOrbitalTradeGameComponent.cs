@@ -52,6 +52,11 @@ internal class RealisticOrbitalTradeGameComponent : GameComponent
     /// <summary>Haul helpers the colony has arrested and not yet returned.</summary>
     public List<Pawn> ArrestedHaulHelpers => _arrestedHaulHelpers;
 
+    private List<HaulHelpers.LostHaulHelper> _lostHaulHelpers = [];
+
+    /// <summary>Haul helpers the colony has killed or kept and not yet paid for, oldest first.</summary>
+    public List<HaulHelpers.LostHaulHelper> LostHaulHelpers => _lostHaulHelpers;
+
     private Quest? _amendsQuest;
 
     /// <summary>
@@ -178,6 +183,11 @@ internal class RealisticOrbitalTradeGameComponent : GameComponent
         {
             _arrestedHaulHelpers ??= [];
             _ = _arrestedHaulHelpers.RemoveAll(pawn => pawn == null);
+        }
+        Scribe_Collections.Look(ref _lostHaulHelpers, "lostHaulHelpers", LookMode.Deep);
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+        {
+            _lostHaulHelpers ??= [];
         }
 
         ExposeDataExtra?.Invoke();

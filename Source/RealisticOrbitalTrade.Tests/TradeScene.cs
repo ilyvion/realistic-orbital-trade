@@ -54,6 +54,9 @@ internal sealed class TradeScene : IDisposable
 
     // Kept apart from spawned, whose pawns the scene treats as colonists.
     private readonly List<Pawn> spawnedAnimals = [];
+
+    // Haul helpers put on the map without a trade; removed whether alive, dead or recruited.
+    private readonly List<Pawn> spawnedHaulHelpers = [];
     private readonly List<IntVec3> homeCellsAdded = [];
     private readonly HashSet<TransportShip> shipsBefore =
     [
@@ -226,6 +229,36 @@ internal sealed class TradeScene : IDisposable
         var cell = CellFinder.RandomClosewalkCellNear(Map.Center + new IntVec3(3, 0, 3), Map, 8);
         _ = GenSpawn.Spawn(pawn, cell, Map);
         spawned.Add(pawn);
+        return pawn;
+    }
+
+    private void DestroySpawnedHaulHelpers()
+    {
+        foreach (var pawn in spawnedHaulHelpers)
+        {
+            if (pawn.Corpse is { Destroyed: false } corpse)
+            {
+                corpse.Destroy();
+            }
+            else if (!pawn.Destroyed)
+            {
+                // A destroyed colonist breaks vanilla removing its unused ideoligion later on.
+                if (pawn.Faction == Faction.OfPlayer)
+                {
+                    pawn.SetFaction(null);
+                }
+                pawn.Destroy();
+            }
+        }
+    }
+
+    // Puts a haul helper of a new haul helper faction on the map, without a trade.
+    internal Pawn SpawnHaulHelper()
+    {
+        var pawn = HaulHelperUtility.GenerateHaulHelper(HaulHelperUtility.CreateFaction());
+        var cell = CellFinder.RandomClosewalkCellNear(Map.Center + new IntVec3(3, 0, 3), Map, 8);
+        _ = GenSpawn.Spawn(pawn, cell, Map);
+        spawnedHaulHelpers.Add(pawn);
         return pawn;
     }
 
@@ -1509,6 +1542,7 @@ internal sealed class TradeScene : IDisposable
                 thing.Destroy();
             }
         }
+        DestroySpawnedHaulHelpers();
         previousHaulHelperState.Apply();
         PocketMapUtility.DestroyPocketMap(otherMap);
         // Removing the colonists can queue an incident too.
@@ -1585,7 +1619,8 @@ internal sealed class TradeScene : IDisposable
         bool BlacklistedForShuttle,
         bool BlacklistedForHaulHelper,
         bool ArrestWarningConfirmed,
-        List<Pawn> ArrestedHaulHelpers
+        List<Pawn> ArrestedHaulHelpers,
+        List<HaulHelpers.LostHaulHelper> LostHaulHelpers
     )
     {
         internal static HaulHelperState Capture()
@@ -1597,7 +1632,8 @@ internal sealed class TradeScene : IDisposable
                 gameComponent.BlacklistedForShuttle,
                 gameComponent.BlacklistedForHaulHelper,
                 gameComponent.HaulHelperArrestWarningConfirmed,
-                [.. gameComponent.ArrestedHaulHelpers]
+                [.. gameComponent.ArrestedHaulHelpers],
+                [.. gameComponent.LostHaulHelpers]
             );
         }
 
@@ -1611,6 +1647,8 @@ internal sealed class TradeScene : IDisposable
             gameComponent.HaulHelperArrestWarningConfirmed = ArrestWarningConfirmed;
             gameComponent.ArrestedHaulHelpers.Clear();
             gameComponent.ArrestedHaulHelpers.AddRange(ArrestedHaulHelpers);
+            gameComponent.LostHaulHelpers.Clear();
+            gameComponent.LostHaulHelpers.AddRange(LostHaulHelpers);
         }
     }
 

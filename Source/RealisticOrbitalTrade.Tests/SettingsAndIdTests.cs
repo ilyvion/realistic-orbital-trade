@@ -54,28 +54,28 @@ internal sealed class SettingsAndIdTests
 
     [Test]
     public static void PartsCostFloorsAtHalf() =>
-        Expect.AreEqual(0.5f, Dialog_PayBlacklistRemovalFee.ComputePartsCost(0f, 1f, 0f, 0f));
+        Expect.AreEqual(0.5f, Dialog_PayBlacklistRemovalFee.ComputeBuyPrice(0f, 1f, 0f, 0f));
 
     [Test]
     public static void PriceImprovementOfOneFloorsCost() =>
-        Expect.AreEqual(0.5f, Dialog_PayBlacklistRemovalFee.ComputePartsCost(100f, 1f, 0f, 1f));
+        Expect.AreEqual(0.5f, Dialog_PayBlacklistRemovalFee.ComputeBuyPrice(100f, 1f, 0f, 1f));
 
     [Test]
     public static void PartsCostRoundsOnlyAboveThreshold()
     {
         // 1.4 * 71 = 99.4 -> not rounded; 1.4 * 71.5 = 100.1 -> rounded to 100.
         Expect.IsTrue(
-            Mathf.Abs(99.4f - Dialog_PayBlacklistRemovalFee.ComputePartsCost(71f, 1f, 0f, 0f))
+            Mathf.Abs(99.4f - Dialog_PayBlacklistRemovalFee.ComputeBuyPrice(71f, 1f, 0f, 0f))
                 < 0.001f
         );
-        Expect.AreEqual(100f, Dialog_PayBlacklistRemovalFee.ComputePartsCost(71.5f, 1f, 0f, 0f));
+        Expect.AreEqual(100f, Dialog_PayBlacklistRemovalFee.ComputeBuyPrice(71.5f, 1f, 0f, 0f));
     }
 
     [Test]
     public static void PartsCostAppliesMultiplierLossAndImprovement()
     {
         // 10 * 1.4 * 2 * 1.5 * (1 - 0.5) = 21
-        var cost = Dialog_PayBlacklistRemovalFee.ComputePartsCost(10f, 2f, 0.5f, 0.5f);
+        var cost = Dialog_PayBlacklistRemovalFee.ComputeBuyPrice(10f, 2f, 0.5f, 0.5f);
         Expect.IsTrue(Mathf.Abs(21f - cost) < 0.001f);
     }
 }

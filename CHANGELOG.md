@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Arresting or killing a haul helper blacklists you with the orbital traders, and haul helpers won't be offered again. The first order to arrest one asks you to confirm. To make amends you pay a fee and load any haul helpers you're holding prisoner onto the amends shuttle; a shuttle part fee is only charged if you also destroyed a trade shuttle.
 - Accepting a trade that only hires haul helpers, without buying or selling anything, asks you to confirm first.
 - When you make amends after arresting or killing a haul helper, the 'Amends made' letter reminds you that haul helpers won't be offered again.
+- Making amends also costs what each haul helper you killed would cost to buy from the trader, and the same for each arrested haul helper that dies in your custody or that you recruit, enslave or sell instead of returning. Releasing a prisoner costs nothing extra. The make-amends dialog lists each of these costs, and the quest and the arrest and kill letters mention them.
 
 ### Changed
 
