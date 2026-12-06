@@ -29,6 +29,11 @@ internal class LordJob_HaulHelpers : LordJob
         this.tradeAgreement = tradeAgreement;
     }
 
+    /// <summary>
+    /// Haul helpers who lose a crewmate still board their shuttle instead of fleeing off the map.
+    /// </summary>
+    public override bool AddFleeToil => false;
+
     internal bool TradeOver => IsTradeOver(tradeAgreement);
 
     /// <summary>

@@ -76,11 +76,54 @@ internal sealed class SecondTraderEndToEndTests
         yield return scene.SellAndWaitForLanding(steel, SteelSoldWhileLoading);
         yield return scene.WaitForPartialLoad();
 
+        const int Unsold = SteelOnMapWhileLoading - SteelSoldWhileLoading;
+        var offered = scene.OfferedForSaleTo(secondTrader, steel);
+        if (offered != Unsold)
+        {
+            LogLoadingState(scene, steel);
+        }
         Expect.AreEqual(
-            SteelOnMapWhileLoading - SteelSoldWhileLoading,
-            scene.OfferedForSaleTo(secondTrader, steel),
+            Unsold,
+            offered,
             "The second trader wasn't offered exactly the steel left unsold"
         );
+    }
+
+    // This test has failed rarely in full runs without reproducing on its own (HH-15), so a
+    // failure logs where the steel is to Player.log.
+    private static void LogLoadingState(TradeScene scene, ThingDef def)
+    {
+        var agreement = scene.TradeAgreement;
+        foreach (var stack in scene.Map.listerThings.ThingsOfDef(def))
+        {
+            Log.Message(
+                $"[SecondTrader] {stack} x{stack.stackCount} at {stack.Position}, "
+                    + $"reserved {agreement?.ReservedCountFor(stack)}"
+            );
+        }
+        foreach (var pawn in scene.Map.mapPawns.FreeColonistsSpawned)
+        {
+            var carried = pawn.carryTracker.CarriedThing;
+            var inventory = pawn.inventory.innerContainer.Select(t => $"{t} x{t.stackCount}");
+            Log.Message(
+                $"[SecondTrader] {pawn}: driver {pawn.jobs.curDriver?.GetType().Name}, "
+                    + $"toil {pawn.jobs.curDriver?.CurToilIndex}, "
+                    + $"carrying {carried} x{carried?.stackCount}, "
+                    + $"inventory [{string.Join(", ", inventory)}]"
+            );
+        }
+        foreach (var ship in scene.ToTraderShuttles)
+        {
+            var transporter = ship.TransporterComp;
+            var aboard = transporter.innerContainer.Select(t => $"{t} x{t.stackCount}");
+            var inFlight = Utils
+                .ThingsCarriedTowardTransporter(transporter, scene.Map)
+                .Select(t => $"{t} x{t.stackCount}");
+            Log.Message(
+                $"[SecondTrader] {ship.shipThing}: aboard [{string.Join(", ", aboard)}], "
+                    + $"carried toward it [{string.Join(", ", inFlight)}]"
+            );
+        }
     }
 
     // Saving nulls the shipThing of a shuttle that has flown off with the sold goods, and the

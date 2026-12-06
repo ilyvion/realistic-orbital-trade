@@ -61,6 +61,35 @@ internal sealed class HaulHelperDepartureEndToEndTests
         ExpectHaulHelpersBoarded(scene, leaving);
     }
 
+    // Vanilla otherwise has a lord flee once it loses a random share of its pawns, so the others
+    // would walk off the map.
+    [Test]
+    public static void HaulHelpersNeverPanicFlee()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        List<Pawn> helpers = [scene.SpawnHaulHelper(), scene.SpawnHaulHelper()];
+        // The lord owns its job.
+#pragma warning disable CA2000
+        var lord = LordMaker.MakeNewLord(
+            helpers[0].Faction,
+            new LordJob_HaulHelpers(),
+            scene.Map,
+            helpers
+        );
+#pragma warning restore CA2000
+        try
+        {
+            Expect.IsFalse(
+                lord.Graph.lordToils.Any(toil => toil is LordToil_PanicFlee),
+                "The haul helpers' lord can panic and flee"
+            );
+        }
+        finally
+        {
+            scene.Map.lordManager.RemoveLord(lord);
+        }
+    }
+
     private const int ShotDamage = 20;
     private const int ShotsBeforeKilling = 5;
 

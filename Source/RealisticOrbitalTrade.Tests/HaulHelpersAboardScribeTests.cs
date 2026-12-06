@@ -16,6 +16,8 @@ internal sealed class HaulHelpersAboardScribeTests
         public void ExposeData() => Comp.PostExposeData();
     }
 
+    private const int HelperSeed = 1;
+
     // The round trip saves only the comp, not the world's ideoligions the pawn refers to.
     [Test]
     [WarningsAllowed(
@@ -25,9 +27,24 @@ internal sealed class HaulHelpersAboardScribeTests
     )]
     public static void HaulHelpersAboardSurviveSaveLoad()
     {
-        var helper = PawnGenerator.GeneratePawn(
-            new PawnGenerationRequest(PawnKindDefOf.Colonist, faction: null)
-        );
+        // Loading an addicted pawn while playing, as this bare round trip does, logs an error a
+        // real game load doesn't: Need_Food reads hediff stages before they know their pawn.
+        Rand.PushState(HelperSeed);
+        Pawn helper;
+        try
+        {
+            helper = PawnGenerator.GeneratePawn(
+                new PawnGenerationRequest(
+                    PawnKindDefOf.Colonist,
+                    faction: null,
+                    allowAddictions: false
+                )
+            );
+        }
+        finally
+        {
+            Rand.PopState();
+        }
         var saveHarness = new CompTradeShuttleHarness();
         saveHarness.Comp.haulHelpersAboard.Add(helper);
         var loadHarness = new CompTradeShuttleHarness();
