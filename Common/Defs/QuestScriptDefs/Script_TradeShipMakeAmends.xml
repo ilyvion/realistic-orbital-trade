@@ -30,7 +30,9 @@
                 <li>shuttleKilledLetterLabel-&gt;Amends shuttle destroyed</li>
                 <li>shuttleKilledLetterText-&gt;There's something extraordinarily depraved about destroying the very means by which you were intended to make amends. However, since we're used to dealing with unscrupulous blacklisted factions, we use our most dilapidated, barely functioning shuttles for this purpose, which only contain a few metal scraps of useful materials at best, so you gain very little by doing this.</li>
                 <li>successLetterLabel-&gt;Amends made</li>
-                <li>successLetterText-&gt;The orbital traders guild thanks you for reimbursing us the reparations requested. You are once again in good standing, and you'll find that our traders are willing to make trades with you again.\n\nWhile we may forgive, we do not forget, thus all future shuttles involved in orbital trades with you will come with explosives strapped to them.</li>
+                <li>successLetterText-&gt;The orbital traders guild thanks you for reimbursing us the reparations requested. You are once again in good standing, and you'll find that our traders are willing to make trades with you again.\n\nWhile we may forgive, we do not forget, thus all future shuttles involved in orbital trades with you will come with explosives strapped to them.[haulHelpersBannedText]</li>
+                <li>haulHelpersBannedText(forHaulHelper&gt;=1,priority=1)-&gt; And since you arrested or killed one of our haul helpers, we will never again be willing to send you haul helpers.</li>
+                <li>haulHelpersBannedText-&gt;</li>
                 <li>cancelledLetterLabel-&gt;Amends offer cancelled</li>
                 <li>cancelledLetterText-&gt;Contact one of us again if you change your mind.\n\n[partialLoadReturned]</li>
                 <li>partialLoadReturned-&gt;If you had partially loaded something onto our shuttle, it has been returned to you.</li>

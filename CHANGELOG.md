@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When trading with an orbital trader, you can hire up to four haul helpers for about 80 silver each from the top row of the trade window, also in Dynamic Trade Interface's. They come down in the shuttle that takes your goods to the trader, step out of it one at a time, load it, and leave with it. If the trade ends early, the shuttle waits for them to board before taking off. They can't be drafted and do nothing but load the trade's shuttles.
 - Arresting or killing a haul helper blacklists you with the orbital traders, and haul helpers won't be offered again. The first order to arrest one asks you to confirm. To make amends you pay a fee and load any haul helpers you're holding prisoner onto the amends shuttle; a shuttle part fee is only charged if you also destroyed a trade shuttle.
 - Accepting a trade that only hires haul helpers, without buying or selling anything, asks you to confirm first.
+- When you make amends after arresting or killing a haul helper, the 'Amends made' letter reminds you that haul helpers won't be offered again.
 
 ### Changed
 

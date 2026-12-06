@@ -224,6 +224,7 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
                         slate.Set("thingsToReturn", GetThingsToReturn());
                         slate.Set("prisonersToReturn", _prisonersToReturn);
                         slate.Set("forHaulHelperOnly", _forShuttle ? 0 : 1);
+                        slate.Set("forHaulHelper", _forHaulHelper ? 1 : 0);
                         slate.Set("tradeShip", _tradeShip);
                         slate.Set(
                             "tradePausesDepartureTimer",

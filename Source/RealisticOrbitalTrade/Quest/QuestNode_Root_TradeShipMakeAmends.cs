@@ -34,6 +34,7 @@ internal class QuestNode_Root_TradeShipMakeAmends : QuestNode
         compShuttle.requiredPawns = [.. prisonersToReturn];
         slate.Set("prisonersToReturnCount", prisonersToReturn.Count);
         slate.Set("forHaulHelperOnly", slate.Get("forHaulHelperOnly", 0));
+        slate.Set("forHaulHelper", slate.Get("forHaulHelper", 0));
 
         var transportShip = quest
             .GenerateTransportShip(TransportShipDefOf.Ship_Shuttle, [], shuttle)
