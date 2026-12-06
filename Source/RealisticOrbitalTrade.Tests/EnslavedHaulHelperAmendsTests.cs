@@ -16,5 +16,6 @@ internal sealed class EnslavedHaulHelperAmendsTests
         GenGuest.EnslavePrisoner(scene.Negotiator, pawn);
 
         LostHaulHelperAmendsTests.ExpectLost(pawn, "enslaved");
+        LostHaulHelperAmendsTests.ExpectLostLetter(pawn, LostHaulHelperAmendsTests.KeptLetter);
     }
 }

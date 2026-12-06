@@ -43,6 +43,19 @@ internal sealed class LostHaulHelperAmendsTests
         );
     }
 
+    internal const string DiedLetter = "Arrested haul helper died";
+    internal const string KeptLetter = "Haul helper kept from guild";
+
+    // Expects exactly one letter labelled `label` about `pawn` to have arrived.
+    internal static void ExpectLostLetter(Pawn pawn, string label) =>
+        Expect.AreEqual(
+            1,
+            Find.LetterStack.LettersListForReading.Count(letter =>
+                letter.Label.Resolve() == label && letter.lookTargets.PrimaryTarget.Thing == pawn
+            ),
+            $"Not exactly one '{label}' letter about the haul helper arrived"
+        );
+
     [Test]
     public static void KillingAHaulHelperChargesForIt()
     {
@@ -80,6 +93,7 @@ internal sealed class LostHaulHelperAmendsTests
         pawn.Kill(new DamageInfo(DamageDefOf.ExecutionCut, 9999f, instigator: scene.Negotiator));
 
         ExpectLost(pawn, "executed");
+        ExpectLostLetter(pawn, DiedLetter);
     }
 
     [Test]
@@ -91,6 +105,7 @@ internal sealed class LostHaulHelperAmendsTests
         pawn.Kill(null);
 
         ExpectLost(pawn, "who died in custody");
+        ExpectLostLetter(pawn, DiedLetter);
     }
 
     [Test]
@@ -102,6 +117,7 @@ internal sealed class LostHaulHelperAmendsTests
         RecruitUtility.Recruit(pawn, Faction.OfPlayer, scene.Negotiator);
 
         ExpectLost(pawn, "recruited");
+        ExpectLostLetter(pawn, KeptLetter);
     }
 
     [Test]
@@ -113,6 +129,7 @@ internal sealed class LostHaulHelperAmendsTests
         pawn.PreTraded(TradeAction.PlayerSells, scene.Negotiator, scene.TradeShip);
 
         ExpectLost(pawn, "sold");
+        ExpectLostLetter(pawn, KeptLetter);
     }
 
     [Test]

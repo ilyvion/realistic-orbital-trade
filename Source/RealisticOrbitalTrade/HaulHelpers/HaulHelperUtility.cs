@@ -330,6 +330,30 @@ internal static class HaulHelperUtility
     }
 
     /// <summary>
+    /// Records <paramref name="pawn"/>, an arrested haul helper that <paramref name="died"/> in the
+    /// colony's custody or was recruited, enslaved or sold, as lost, and tells the player that
+    /// making amends charges for it.
+    /// </summary>
+    internal static void Notify_PrisonerLost(Pawn pawn, bool died)
+    {
+        Notify_Lost(pawn);
+        Find.LetterStack.ReceiveLetter(
+            (
+                died
+                    ? "RealisticOrbitalTrade.ArrestedHaulHelperDiedLetterLabel"
+                    : "RealisticOrbitalTrade.ArrestedHaulHelperKeptLetterLabel"
+            ).Translate(),
+            (
+                died
+                    ? "RealisticOrbitalTrade.ArrestedHaulHelperDiedLetterText"
+                    : "RealisticOrbitalTrade.ArrestedHaulHelperKeptLetterText"
+            ).Translate(pawn.Named("PAWN")),
+            LetterDefOf.NegativeEvent,
+            pawn
+        );
+    }
+
+    /// <summary>
     /// Whether giving <paramref name="pawn"/> <paramref name="newFaction"/> takes an arrested haul
     /// helper out of the guild for good (recruited, enslaved or sold).
     /// </summary>

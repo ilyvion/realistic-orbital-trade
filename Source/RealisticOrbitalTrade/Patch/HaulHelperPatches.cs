@@ -31,7 +31,7 @@ internal static class Rimworld_Pawn_Kill
         }
         if (__instance.IsPrisonerOfColony)
         {
-            HaulHelperUtility.Notify_Lost(__instance);
+            HaulHelperUtility.Notify_PrisonerLost(__instance, true);
         }
         else if (IsKilledByColony(dinfo))
         {
@@ -54,7 +54,7 @@ internal static class Rimworld_Pawn_SetFaction
     {
         if (HaulHelperUtility.IsKeptFromGuild(__instance, newFaction))
         {
-            HaulHelperUtility.Notify_Lost(__instance);
+            HaulHelperUtility.Notify_PrisonerLost(__instance, false);
         }
     }
 }
@@ -70,7 +70,7 @@ internal static class Rimworld_Thing_SetFactionDirect
     {
         if (__instance is Pawn pawn && HaulHelperUtility.IsKeptFromGuild(pawn, newFaction))
         {
-            HaulHelperUtility.Notify_Lost(pawn);
+            HaulHelperUtility.Notify_PrisonerLost(pawn, false);
         }
     }
 }
