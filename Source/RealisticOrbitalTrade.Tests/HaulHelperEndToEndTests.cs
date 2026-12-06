@@ -374,6 +374,60 @@ internal sealed class HaulHelperEndToEndTests
             .FirstOrDefault();
     }
 
+    // With no shuttle parts to pay for, there are no payment choices to make again.
+    [Test]
+    public static void AmendsForOnlyAHaulHelperDontOfferToChooseDifferently()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        GameComponent.BlacklistedForShuttle = false;
+        GameComponent.BlacklistedForHaulHelper = true;
+
+        var options = OptionTexts(
+            new Dialog_PayBlacklistRemovalFee(scene.TradeShip, scene.Negotiator)
+        );
+
+        Expect.IsTrue(
+            options.Contains("RealisticOrbitalTrade.IAmReadyToPay".Translate()),
+            $"The amends offer can't be accepted: {options.ToCommaList()}"
+        );
+        Expect.IsFalse(
+            options.Contains("RealisticOrbitalTrade.ResetPaymentChoices".Translate()),
+            $"The amends offer has a choice to make again: {options.ToCommaList()}"
+        );
+    }
+
+    // After choosing how to pay for every shuttle part, choosing differently asks again.
+    [Test]
+    public static void ChoosingDifferentlyAsksHowToPayForTheShuttlePartsAgain()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        GameComponent.BlacklistedForShuttle = true;
+        GameComponent.BlacklistedForHaulHelper = false;
+        var dialog = new Dialog_PayBlacklistRemovalFee(scene.TradeShip, scene.Negotiator);
+        string ready = "RealisticOrbitalTrade.IAmReadyToPay".Translate();
+        var firstQuestion = dialog.curNode.text.RawText;
+
+        for (var i = 0; i < 20 && dialog.curNode.options[0].text != ready; i++)
+        {
+            dialog.curNode.options[0].action();
+        }
+        Expect.AreEqual(ready, dialog.curNode.options[0].text, "Paying for the parts never ended");
+
+        string reset = "RealisticOrbitalTrade.ResetPaymentChoices".Translate();
+        var resetOption = dialog.curNode.options.FirstOrDefault(o => o.text == reset);
+        Expect.IsNotNull(resetOption, "Choosing differently isn't offered");
+        resetOption?.action();
+
+        Expect.AreEqual(firstQuestion, dialog.curNode.text.RawText, "The choices weren't reset");
+        Expect.IsFalse(
+            OptionTexts(dialog).Contains(ready),
+            "The amends offer can be accepted without choosing how to pay for the parts"
+        );
+    }
+
+    private static List<string> OptionTexts(Dialog_PayBlacklistRemovalFee dialog) =>
+        [.. dialog.curNode.options.Select(o => o.text)];
+
     [Test]
     public static void AnAmendsShuttleStopsWaitingForPrisonersItCanNoLongerLoad()
     {

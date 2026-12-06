@@ -1,3 +1,4 @@
+using ilyvion.Laboratory.UI;
 using RimWorld.QuestGen;
 using RwThingDefOf = RimWorld.ThingDefOf;
 
@@ -238,17 +239,20 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
                     dialog = this,
                 }
             );
-            curNode.options.Add(
-                new("RealisticOrbitalTrade.ResetPaymentChoices".Translate())
-                {
-                    action = () =>
+            if (_thingDefCounts.Count > 0)
+            {
+                curNode.options.Add(
+                    new("RealisticOrbitalTrade.ResetPaymentChoices".Translate())
                     {
-                        _payForPartsWith.Clear();
-                        SetupNextText();
-                        SetupNextOptions();
-                    },
-                }
-            );
+                        action = () =>
+                        {
+                            _payForPartsWith.Clear();
+                            SetupNextText();
+                            SetupNextOptions();
+                        },
+                    }
+                );
+            }
         }
         else
         {
@@ -288,7 +292,7 @@ internal class Dialog_PayBlacklistRemovalFee : Dialog_NodeTree
 
     public override void DoWindowContents(Rect inRect)
     {
-        Widgets.BeginGroup(inRect);
+        using var group = GUIScope.WidgetGroup(inRect);
         Rect rect = new(0f, 0f, inRect.width / 2f, 70f);
         Rect rect3 = new(inRect.width / 2f, 0f, inRect.width / 2f, 70f);
         Text.Font = GameFont.Medium;
