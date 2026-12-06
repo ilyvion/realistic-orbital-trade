@@ -25,8 +25,7 @@ internal class Settings : ModSettings
     /// </summary>
     internal static bool ShouldPrintDevMessages => _printDevMessages && Prefs.DevMode;
 
-    private static Vector2 _scrollPosition = Vector2.zero;
-    private static float _scrollViewHeight;
+    private static readonly ScrollViewStatus _scrollViewStatus = new();
 
     public override void ExposeData()
     {
@@ -60,10 +59,9 @@ internal class Settings : ModSettings
 
     public static void DoSettingsWindowContents(Rect inRect)
     {
-        var viewRect = new Rect(0f, 0f, inRect.width - 16f, _scrollViewHeight);
-        Widgets.BeginScrollView(inRect, ref _scrollPosition, viewRect);
+        using var scrollView = GUIScope.ScrollView(inRect, _scrollViewStatus);
 
-        var listingRect = viewRect;
+        var listingRect = scrollView.ViewRect;
         listingRect.height = 99999f;
 
         Listing_Standard listingStandard = new();
@@ -222,10 +220,8 @@ internal class Settings : ModSettings
             Mathf.Round(listingStandard.Slider(_buyMoreTimeCostGrowthFactor, 1f, 3f) / 0.05f)
             * 0.05f;
 
-        _scrollViewHeight = listingStandard.CurHeight;
+        scrollView.Height = listingStandard.CurHeight;
         listingStandard.End();
-
-        Widgets.EndScrollView();
     }
 
     public static int GenerateDeviatingMinimumTradeThreshold() =>

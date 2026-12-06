@@ -1,3 +1,4 @@
+using ilyvion.Laboratory.UI;
 using RealisticOrbitalTrade.Comps;
 using RealisticOrbitalTrade.Patch;
 
@@ -61,35 +62,36 @@ internal class ITab_ContentsTransporterCustom : ITab_ContentsTransporter
 
         Rect rect = new(0f, curY, inRect.width, inRect.height);
         var curY2 = 0f;
-        Widgets.BeginGroup(rect);
-        Widgets.ListSeparator(
-            ref curY2,
-            rect.width,
-            "RealisticOrbitalTrade.MissingSoldItemsLabel".Translate()
-        );
-        foreach (var record in lostSoldItems)
+        using (GUIScope.WidgetGroup(rect))
         {
-            DoMissingItemRow(
-                record.def,
-                record.stuffDef,
-                record.Label,
-                "RealisticOrbitalTrade.MissingSoldItemTooltip".Translate(record.Label),
+            Widgets.ListSeparator(
+                ref curY2,
                 rect.width,
-                ref curY2
+                "RealisticOrbitalTrade.MissingSoldItemsLabel".Translate()
             );
+            foreach (var record in lostSoldItems)
+            {
+                DoMissingItemRow(
+                    record.def,
+                    record.stuffDef,
+                    record.Label,
+                    "RealisticOrbitalTrade.MissingSoldItemTooltip".Translate(record.Label),
+                    rect.width,
+                    ref curY2
+                );
+            }
+            foreach (var shortfall in shortfalls)
+            {
+                DoMissingItemRow(
+                    shortfall.Item.def,
+                    shortfall.Item.stuffDef,
+                    shortfall.Label,
+                    comp.IsAmendsShuttle ? shortfall.AmendsTooltip : shortfall.Tooltip,
+                    rect.width,
+                    ref curY2
+                );
+            }
         }
-        foreach (var shortfall in shortfalls)
-        {
-            DoMissingItemRow(
-                shortfall.Item.def,
-                shortfall.Item.stuffDef,
-                shortfall.Label,
-                comp.IsAmendsShuttle ? shortfall.AmendsTooltip : shortfall.Tooltip,
-                rect.width,
-                ref curY2
-            );
-        }
-        Widgets.EndGroup();
         curY += curY2;
     }
 

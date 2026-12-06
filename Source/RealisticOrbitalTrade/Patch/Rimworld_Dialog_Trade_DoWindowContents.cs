@@ -1,4 +1,5 @@
 using System.Reflection.Emit;
+using ilyvion.Laboratory.UI;
 using RealisticOrbitalTrade.Core;
 using RealisticOrbitalTrade.Dialogs;
 
@@ -97,7 +98,7 @@ internal static class Rimworld_Dialog_Trade_DoWindowContents
         var rowRect = new Rect(0f, 58f + yOffset, rowWidth, 30f);
 
         Text.Font = GameFont.Small;
-        Widgets.BeginGroup(rowRect);
+        using var group = GUIScope.WidgetGroup(rowRect);
 
         Rect tradersMinimumTradeThresholdRect = new(rowWidth - 75f, 0f, 75f, rowRect.height);
         if (Mouse.IsOver(tradersMinimumTradeThresholdRect))
@@ -178,8 +179,6 @@ internal static class Rimworld_Dialog_Trade_DoWindowContents
 
         Rect idRect = new(0f, 0f, rowWidth, rowRect.height);
         TransferableUIUtility.DrawTransferableInfo(trad, idRect, Color.white);
-
-        Widgets.EndGroup();
     }
 
     // The per-row content decisions (label/tip key, which flash-time field applies, over-capacity
@@ -240,7 +239,7 @@ internal static class Rimworld_Dialog_Trade_DoWindowContents
         var rowRect = new Rect(0f, 58f + yOffset, rowWidth, 30f);
 
         Text.Font = GameFont.Small;
-        Widgets.BeginGroup(rowRect);
+        using var group = GUIScope.WidgetGroup(rowRect);
 
         var massCapacity = ShuttleMassCapacity;
         var (mass, valueText, overCapacity) = GetCargoMassRowValue(outgoing, TradeSession.deal);
@@ -280,8 +279,6 @@ internal static class Rimworld_Dialog_Trade_DoWindowContents
         Rect labelRect = new(80f, 0f, rowWidth - 175f - 80f, rowRect.height);
         Text.Anchor = TextAnchor.MiddleLeft;
         Widgets.Label(labelRect, labelKey.Translate().CapitalizeFirst());
-
-        Widgets.EndGroup();
     }
 
     // Departure renegotiations lock every already-loaded good, including silver, to what's
@@ -301,7 +298,7 @@ internal static class Rimworld_Dialog_Trade_DoWindowContents
         var rowRect = new Rect(0f, 58f + yOffset, rowWidth, 30f);
 
         Text.Font = GameFont.Small;
-        Widgets.BeginGroup(rowRect);
+        using var group = GUIScope.WidgetGroup(rowRect);
 
         var maxPayableSilver = GetMaxPayableSilver(tradeAgreement);
 
@@ -327,8 +324,6 @@ internal static class Rimworld_Dialog_Trade_DoWindowContents
             labelRect,
             "RealisticOrbitalTrade.MaxPayableSilverLabel".Translate().CapitalizeFirst()
         );
-
-        Widgets.EndGroup();
     }
 
     // Same primitive CompTransporter.MassUsage/Dialog_LoadTransporters ultimately funnel through
