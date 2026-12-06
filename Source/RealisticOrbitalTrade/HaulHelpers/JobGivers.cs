@@ -64,6 +64,27 @@ internal class JobGiver_BoardTradeShuttle : ThinkNode_JobGiver
     }
 }
 
+/// <summary>
+/// Has a haul helper board the nearest of the shuttles its trade left on the map once the trade
+/// no longer needs it.
+/// </summary>
+internal class JobGiver_BoardTradeShuttleToLeave : ThinkNode_JobGiver
+{
+    protected override Job? TryGiveJob(Pawn pawn)
+    {
+        var shuttle = HaulHelperUtility
+            .LordJobOf(pawn)
+            ?.ShuttlesLeftToBoard.Where(thing =>
+                pawn.CanReach(thing, PathEndMode.Touch, Danger.Deadly)
+            )
+            .OrderBy(thing => thing.Position.DistanceToSquared(pawn.Position))
+            .FirstOrDefault();
+        return shuttle == null
+            ? null
+            : JobMaker.MakeJob(HaulHelperDefOf.ROT_BoardTradeShuttle, shuttle);
+    }
+}
+
 internal class JobDriver_BoardTradeShuttle : JobDriver
 {
     public override bool TryMakePreToilReservations(bool errorOnFailed) => true;

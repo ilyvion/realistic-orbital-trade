@@ -23,11 +23,27 @@ internal static class HaulHelperUtility
     /// working on the map of <paramref name="shuttle"/> and able to walk aboard it.
     /// </summary>
     internal static bool CanBoard(Pawn? pawn, TradeAgreement tradeAgreement, Thing shuttle) =>
+        pawn != null
+        && LordJobOf(pawn)?.tradeAgreement == tradeAgreement
+        && CanWalkAboard(pawn, shuttle);
+
+    private static bool CanWalkAboard(Pawn? pawn, Thing shuttle) =>
         pawn is { Spawned: true, Dead: false, Downed: false }
         && pawn.Map == shuttle.Map
         && !pawn.IsPrisoner
-        && LordJobOf(pawn)?.tradeAgreement == tradeAgreement
         && pawn.CanReach(shuttle, PathEndMode.Touch, Danger.Deadly);
+
+    /// <summary>
+    /// Whether any haul helper who is to leave the map aboard <paramref name="shuttle"/> is still
+    /// on the map and able to walk aboard it.
+    /// </summary>
+    internal static bool HaulHelpersStillToBoard(Thing shuttle) =>
+        shuttle.Spawned
+        && shuttle.Map.lordManager.lords.Any(lord =>
+            lord.LordJob is LordJob_HaulHelpers job
+            && job.LeavesAboard(shuttle)
+            && lord.ownedPawns.Any(pawn => CanWalkAboard(pawn, shuttle))
+        );
 
     /// <summary>
     /// Whether every to-trader shuttle of <paramref name="tradeAgreement"/> has landed and holds

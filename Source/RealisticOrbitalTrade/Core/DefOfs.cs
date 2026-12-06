@@ -30,6 +30,7 @@ internal static class ThingDefOf
 internal static class ShipJobDefOf
 {
     public static ShipJobDef ROT_CancelLoad;
+    public static ShipJobDef ROT_WaitForHaulHelpers;
 
     static ShipJobDefOf()
     {
@@ -58,6 +59,7 @@ internal static class HaulHelperDefOf
     public static FactionDef ROT_OrbitalTradersGuild;
     public static PawnKindDef ROT_HaulHelperPawn;
     public static Verse.AI.DutyDef ROT_HaulTradeGoods;
+    public static Verse.AI.DutyDef ROT_BoardTradeShuttleToLeave;
     public static JobDef ROT_BoardTradeShuttle;
     public static WorkGiverDef ROT_HaulMultipleToTransporter;
 

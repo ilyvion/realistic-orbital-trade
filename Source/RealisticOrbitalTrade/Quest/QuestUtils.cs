@@ -109,6 +109,11 @@ internal class QuestUtils
         // loading, and a queued take-off leaves with the goods.
         _ = quest.AddShipJob(transportShip, ShipJobDefOf.ROT_CancelLoad, ShipJobStartMode.Force);
         _ = quest.AddShipJob(transportShip, RWShipJobDefOf.Unload, ShipJobStartMode.Queue);
+        _ = quest.AddShipJob(
+            transportShip,
+            ShipJobDefOf.ROT_WaitForHaulHelpers,
+            ShipJobStartMode.Queue
+        );
         _ = quest.AddShipJob(transportShip, RWShipJobDefOf.FlyAway, ShipJobStartMode.Queue);
     }
 

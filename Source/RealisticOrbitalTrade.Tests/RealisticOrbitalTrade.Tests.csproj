@@ -38,6 +38,7 @@
         <Publicize Include="Assembly-CSharp:RimWorld.Dialog_Trade.CacheTradeables" />
         <Publicize Include="Assembly-CSharp:RimWorld.Dialog_Trade.sorter1" />
         <Publicize Include="Assembly-CSharp:RimWorld.Dialog_Trade.sorter2" />
+        <Publicize Include="Assembly-CSharp:Verse.CrossRefHandler.loadedObjectDirectory" />
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\RealisticOrbitalTrade\RealisticOrbitalTrade.csproj">

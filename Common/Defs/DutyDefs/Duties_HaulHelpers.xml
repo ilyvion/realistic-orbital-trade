@@ -12,4 +12,15 @@
             </subNodes>
         </thinkNode>
     </DutyDef>
+    <DutyDef>
+        <defName>ROT_BoardTradeShuttleToLeave</defName>
+        <thinkNode Class="ThinkNode_Priority">
+            <subNodes>
+                <li Class="RealisticOrbitalTrade.HaulHelpers.JobGiver_BoardTradeShuttleToLeave" />
+                <li Class="JobGiver_ExitMapBest">
+                    <defaultLocomotion>Walk</defaultLocomotion>
+                </li>
+            </subNodes>
+        </thinkNode>
+    </DutyDef>
 </Defs>

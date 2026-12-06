@@ -4,4 +4,8 @@
         <defName>ROT_CancelLoad</defName>
         <jobClass>RealisticOrbitalTrade.ShipJobs.ShipJob_CancelLoad</jobClass>
     </ShipJobDef>
+    <ShipJobDef>
+        <defName>ROT_WaitForHaulHelpers</defName>
+        <jobClass>RealisticOrbitalTrade.ShipJobs.ShipJob_WaitForHaulHelpers</jobClass>
+    </ShipJobDef>
 </Defs>
