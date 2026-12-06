@@ -216,12 +216,27 @@ internal class QuestNode_Root_TradeShipMakeAmends : QuestNode
                     () =>
                     {
                         _ = quest.ExtendTradeShipDepartureIfVeryShort(tradeShip);
+                        var forgivenSignal = QuestGenUtility.HardcodedSignalWithQuestID("Forgiven");
+                        var stillBlacklistedSignal = QuestGenUtility.HardcodedSignalWithQuestID(
+                            "StillBlacklisted"
+                        );
                         _ = quest.Letter(
                             LetterDefOf.PositiveEvent,
+                            inSignal: forgivenSignal,
                             text: "[successLetterText]",
                             label: "[successLetterLabel]"
                         );
-                        _ = quest.ForgivePlayerFactionInOrbitalTrade(lostHaulHelpersCount);
+                        _ = quest.Letter(
+                            LetterDefOf.NeutralEvent,
+                            inSignal: stillBlacklistedSignal,
+                            text: "[stillBlacklistedLetterText]",
+                            label: "[successLetterLabel]"
+                        );
+                        _ = quest.ForgivePlayerFactionInOrbitalTrade(
+                            lostHaulHelpersCount,
+                            outSignalForgiven: forgivenSignal,
+                            outSignalStillBlacklisted: stillBlacklistedSignal
+                        );
                         _ = quest.End(
                             QuestEndOutcome.Success,
                             signalListenMode: QuestPart.SignalListenMode.OngoingOnly

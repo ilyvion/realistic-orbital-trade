@@ -185,6 +185,34 @@ internal sealed class LostHaulHelperAmendsTests
             GameComponent.Standing,
             "The colony was forgiven while a lost haul helper is unpaid for"
         );
+        ExpectAmendsMadeLetter(StillBlacklisted);
+    }
+
+    [Test]
+    public static void ArrestingAHaulHelperAfterAmendsAreOfferedKeepsTheColonyBlacklisted()
+    {
+        using var scene = new TradeScene(Find.CurrentMap);
+        Blacklist();
+        GameComponent.LostHaulHelpers.Add(new() { name = "Paid", marketValue = 500f });
+        _ = AcceptAmendsAndReadSilverOwed(scene);
+        var pawn = SpawnArrestedHaulHelper(scene);
+
+        Forgive();
+
+        Expect.AreEqual(
+            Standing.Blacklisted,
+            GameComponent.Standing,
+            "The colony was forgiven while holding a haul helper prisoner"
+        );
+        Expect.IsTrue(
+            GameComponent.BlacklistedForHaulHelper,
+            "The colony is no longer blacklisted for the arrest"
+        );
+        Expect.IsTrue(
+            GameComponent.ArrestedHaulHelpers.Contains(pawn),
+            "The arrested haul helper is no longer owed back"
+        );
+        ExpectAmendsMadeLetter(StillBlacklisted);
     }
 
     [Test]
@@ -199,6 +227,29 @@ internal sealed class LostHaulHelperAmendsTests
 
         Expect.IsEmpty(GameComponent.LostHaulHelpers, "A paid-for haul helper is still owed");
         Expect.AreEqual(Standing.Forgiven, GameComponent.Standing, "The colony wasn't forgiven");
+        ExpectAmendsMadeLetter(GoodStanding);
+    }
+
+    private const string StillBlacklisted = "remain blacklisted";
+    private const string GoodStanding = "good standing";
+
+    // Expects exactly one 'Amends made' letter to have arrived, saying `expected` and not the other
+    // outcome.
+    private static void ExpectAmendsMadeLetter(string expected)
+    {
+        var texts = Find
+            .LetterStack.LettersListForReading.OfType<ChoiceLetter>()
+            .Where(letter => letter.Label.Resolve() == "Amends made")
+            .Select(letter => letter.Text.Resolve())
+            .ToList();
+        Expect.AreEqual(1, texts.Count, "Not exactly one 'Amends made' letter arrived");
+        var text = texts.FirstOrDefault() ?? "";
+        var unexpected = expected == StillBlacklisted ? GoodStanding : StillBlacklisted;
+        Expect.IsTrue(
+            text.Contains(expected, StringComparison.Ordinal)
+                && !text.Contains(unexpected, StringComparison.Ordinal),
+            $"The 'Amends made' letter doesn't say '{expected}': {text}"
+        );
     }
 
     private static void Blacklist()
