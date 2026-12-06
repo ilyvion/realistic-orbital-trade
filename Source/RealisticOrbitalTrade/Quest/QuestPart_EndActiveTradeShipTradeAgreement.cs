@@ -33,7 +33,10 @@ internal class QuestPart_EndActiveTradeShipTradeAgreement : QuestPart
     {
         base.ExposeData();
         Scribe_Values.Look(ref inSignal, "inSignal");
-        Scribe_References.Look(ref tradeAgreement, "tradeAgreement");
+        RealisticOrbitalTradeGameComponent.LookTradeAgreementReference(
+            ref tradeAgreement,
+            "tradeAgreement"
+        );
         Scribe_Values.Look(ref successful, "successful", false);
     }
 

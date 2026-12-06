@@ -79,7 +79,10 @@ internal class QuestPart_TransferItemsToTrader : QuestPart
     {
         base.ExposeData();
         Scribe_Values.Look(ref inSignal, "inSignal");
-        Scribe_References.Look(ref tradeAgreement, "tradeAgreement");
+        RealisticOrbitalTradeGameComponent.LookTradeAgreementReference(
+            ref tradeAgreement,
+            "tradeAgreement"
+        );
         Scribe_References.Look(ref toTraderTransportShip, "toTraderTransportShip");
     }
 

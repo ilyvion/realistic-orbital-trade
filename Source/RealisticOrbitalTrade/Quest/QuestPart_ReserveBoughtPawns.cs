@@ -21,7 +21,10 @@ internal class QuestPart_ReserveBoughtPawns : QuestPart
     public override void ExposeData()
     {
         base.ExposeData();
-        Scribe_References.Look(ref tradeAgreement, "tradeAgreement");
+        RealisticOrbitalTradeGameComponent.LookTradeAgreementReference(
+            ref tradeAgreement,
+            "tradeAgreement"
+        );
     }
 }
 

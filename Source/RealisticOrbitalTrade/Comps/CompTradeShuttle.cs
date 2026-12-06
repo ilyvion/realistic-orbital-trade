@@ -427,7 +427,10 @@ internal class CompTradeShuttle : ThingComp
         base.PostExposeData();
         Scribe_Values.Look(ref isToTrader, "isToTrader");
         Scribe_Values.Look(ref cancelled, "cancelled");
-        Scribe_References.Look(ref tradeAgreement, "tradeAgreement");
+        RealisticOrbitalTradeGameComponent.LookTradeAgreementReference(
+            ref tradeAgreement,
+            "tradeAgreement"
+        );
         Scribe_Collections.Look(ref requiredSpecificItems, "requiredSpecificItems", LookMode.Deep);
         Scribe_Values.Look(ref timesBoughtMoreTime, "timesBoughtMoreTime");
         Scribe_Collections.Look(ref haulHelpersAboard, "haulHelpersAboard", LookMode.Deep);

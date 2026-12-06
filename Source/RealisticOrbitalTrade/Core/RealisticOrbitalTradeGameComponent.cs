@@ -154,6 +154,28 @@ internal class RealisticOrbitalTradeGameComponent : GameComponent
         TradeAgreementEnded?.Invoke(tradeAgreement, successful);
     }
 
+    /// <summary>
+    /// Scribes a reference to <paramref name="tradeAgreement"/>, saving none once it has ended,
+    /// since only active trade agreements are saved.
+    /// </summary>
+    internal static void LookTradeAgreementReference(
+        ref TradeAgreement? tradeAgreement,
+        string label
+    )
+    {
+        if (
+            Scribe.mode == LoadSaveMode.Saving
+            && tradeAgreement != null
+            && !Current._tradeAgreements.Contains(tradeAgreement)
+        )
+        {
+            TradeAgreement? ended = null;
+            Scribe_References.Look(ref ended, label);
+            return;
+        }
+        Scribe_References.Look(ref tradeAgreement, label);
+    }
+
     public override void ExposeData()
     {
         base.ExposeData();

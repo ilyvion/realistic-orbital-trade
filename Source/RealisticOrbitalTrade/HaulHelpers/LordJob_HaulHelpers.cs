@@ -115,7 +115,10 @@ internal class LordJob_HaulHelpers : LordJob
 
     public override void ExposeData()
     {
-        Scribe_References.Look(ref tradeAgreement, "tradeAgreement");
+        RealisticOrbitalTradeGameComponent.LookTradeAgreementReference(
+            ref tradeAgreement,
+            "tradeAgreement"
+        );
         if (Scribe.mode == LoadSaveMode.Saving)
         {
             if (lord.CurLordToil is LordToil_HaulTradeGoods)

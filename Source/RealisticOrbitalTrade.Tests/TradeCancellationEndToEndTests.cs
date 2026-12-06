@@ -1,4 +1,5 @@
 using DevTools.Testing;
+using RealisticOrbitalTrade.Comps;
 
 namespace RealisticOrbitalTrade.Tests;
 
@@ -125,5 +126,70 @@ internal sealed class TradeCancellationEndToEndTests
 
         Expect.IsTrue(landed, "The shuttle in flight never landed");
         scene.ExpectSaleCancelled();
+    }
+
+    // A cancelled shuttle stays on the map while it unloads, and only active trade agreements are
+    // saved, so a save made then keeps no reference to the ended one. The round trip saves only
+    // the shuttle's comp, not the active trade agreement it refers to.
+    [Test]
+    [WarningsAllowed(@"Object with load ID TradeData_\d+ is referenced")]
+    public static IEnumerator ACancelledShuttleSavesNoReferenceToItsEndedTrade()
+    {
+        var steel = RimWorld.ThingDefOf.Steel;
+        using var scene = new TradeScene(Find.CurrentMap);
+        scene.PlaceOnMap(steel, SteelToSell);
+
+        yield return scene.SellAndWaitForLanding(steel, SteelToSell);
+        var agreement = scene.TradeAgreement;
+        var comp = scene.ToTraderShuttles.Single().shipThing.TryGetComp<CompTradeShuttle>();
+        Expect.IsNotNull(agreement, "The sale made no trade agreement");
+        if (agreement == null)
+        {
+            yield break;
+        }
+
+        var savedWhileOn = SaveAndLoad(comp, agreement);
+        Expect.ReferencesAreEqual(
+            agreement,
+            savedWhileOn.tradeAgreement,
+            "A save made during the trade lost the shuttle's trade agreement"
+        );
+
+        scene.CancelTradeFromShuttle();
+        var savedOnceCancelled = SaveAndLoad(comp, agreement);
+        Expect.IsNull(
+            savedOnceCancelled.tradeAgreement,
+            "A save made after cancelling kept the ended trade agreement"
+        );
+        Expect.IsTrue(
+            savedOnceCancelled.cancelled,
+            "A save made before the next tick didn't keep the shuttle cancelled"
+        );
+
+        yield return scene.WaitForQuestToEnd();
+        yield return scene.WaitForShuttlesToLeave();
+        scene.ExpectSaleCancelled();
+    }
+
+    // Saves a shuttle's trade comp alone, with its trade agreement standing in for the rest of the
+    // save while loading.
+    private static CompTradeShuttle SaveAndLoad(CompTradeShuttle comp, TradeAgreement agreement)
+    {
+        var loaded = new CompTradeShuttle();
+        ScribeRoundTrip.Run(new CompHarness(comp), new CompHarness(loaded, agreement));
+        return loaded;
+    }
+
+    private sealed class CompHarness(CompTradeShuttle comp, TradeAgreement? onLoad = null)
+        : IExposable
+    {
+        public void ExposeData()
+        {
+            if (Scribe.mode == LoadSaveMode.LoadingVars && onLoad != null)
+            {
+                Scribe.loader.crossRefs.loadedObjectDirectory.RegisterLoaded(onLoad);
+            }
+            comp.PostExposeData();
+        }
     }
 }

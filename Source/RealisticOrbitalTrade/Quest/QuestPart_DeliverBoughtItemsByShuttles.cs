@@ -200,7 +200,10 @@ internal class QuestPart_DeliverBoughtItemsByShuttles : QuestPartActivable
     public override void ExposeData()
     {
         base.ExposeData();
-        Scribe_References.Look(ref tradeAgreement, "tradeAgreement");
+        RealisticOrbitalTradeGameComponent.LookTradeAgreementReference(
+            ref tradeAgreement,
+            "tradeAgreement"
+        );
         Scribe_References.Look(ref mapParent, "mapParent");
         Scribe_Values.Look(ref shuttleQuestTag, "shuttleQuestTag");
         Scribe_Values.Look(ref questTag, "questTag");

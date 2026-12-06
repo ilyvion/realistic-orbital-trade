@@ -10,7 +10,24 @@ internal class ShipJob_CancelLoad : ShipJob
     protected override bool ShouldEnd => done;
     public override bool Interruptible => false;
 
-    public override bool TryStart() => transportShip.ShipExistsAndIsSpawned && base.TryStart();
+    public override bool TryStart()
+    {
+        if (!transportShip.ShipExistsAndIsSpawned || !base.TryStart())
+        {
+            return false;
+        }
+        // Marked at once: a game saved before the next tick no longer saves the shuttle's ended
+        // trade agreement.
+        MarkCancelled();
+        return true;
+    }
+
+    private void MarkCancelled()
+    {
+        var compTradeShuttle = transportShip.shipThing.TryGetComp<CompTradeShuttle>();
+        compTradeShuttle.cancelled = true;
+        compTradeShuttle.ShuttleAutoLoad = false;
+    }
 
     public override void ExposeData()
     {
@@ -30,9 +47,7 @@ internal class ShipJob_CancelLoad : ShipJob
         if (!done)
         {
             // Stop autoloading and remove any things from leftToLoad
-            var compTradeShuttle = transportShip.shipThing.TryGetComp<CompTradeShuttle>();
-            compTradeShuttle.cancelled = true;
-            compTradeShuttle.ShuttleAutoLoad = false;
+            MarkCancelled();
             transportShip.TransporterComp.leftToLoad?.Clear();
 
             // End any jobs currently loading the transport ship.

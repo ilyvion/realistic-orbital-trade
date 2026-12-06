@@ -36,7 +36,10 @@ internal class QuestPart_TryBeginDepartureRenegotiation : QuestPart
         base.ExposeData();
         Scribe_Values.Look(ref inSignal, "inSignal");
         Scribe_Values.Look(ref outSignalFailed, "outSignalFailed");
-        Scribe_References.Look(ref tradeAgreement, "tradeAgreement");
+        RealisticOrbitalTradeGameComponent.LookTradeAgreementReference(
+            ref tradeAgreement,
+            "tradeAgreement"
+        );
     }
 
     public override void Cleanup()

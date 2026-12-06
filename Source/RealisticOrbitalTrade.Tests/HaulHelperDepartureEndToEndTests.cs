@@ -101,14 +101,11 @@ internal sealed class HaulHelperDepartureEndToEndTests
         ExpectHaulHelpersBoarded(scene, leaving);
     }
 
-    // A game saved after the trade ended but before the haul helpers noticed loads without the
-    // ended trade agreement, which isn't saved. The round trip saves only the helpers' lord job,
-    // so neither the agreement nor the shuttle is in it; the shuttle is on the map when loading.
+    // A game saved after the trade ended but before the haul helpers noticed saves no reference to
+    // the ended trade agreement, which isn't saved. The round trip saves only the helpers' lord
+    // job, so the shuttle isn't in it; the shuttle is on the map when loading.
     [Test]
-    [WarningsAllowed(
-        @"Object with load ID (TradeData|Thing)_\S+ is referenced",
-        @"Could not resolve reference to object with loadID TradeData_"
-    )]
+    [WarningsAllowed(@"Object with load ID Thing_\S+ is referenced")]
     public static IEnumerator HaulHelpersStillBoardAfterASaveMadeAsTheTradeEnded()
     {
         using var scene = new TradeScene(Find.CurrentMap);

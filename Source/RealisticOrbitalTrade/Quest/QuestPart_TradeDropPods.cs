@@ -90,7 +90,10 @@ internal class QuestPart_TradeDropPods : QuestPart
         Scribe_Values.Look(ref inSignal, "inSignal");
         Scribe_Values.Look(ref dropSpot, "dropSpot");
         Scribe_Values.Look(ref dropAllInSamePod, "dropAllInSamePod");
-        Scribe_References.Look(ref tradeAgreement, "tradeAgreement");
+        RealisticOrbitalTradeGameComponent.LookTradeAgreementReference(
+            ref tradeAgreement,
+            "tradeAgreement"
+        );
     }
 }
 

@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Loading the amends shuttle no longer shows a message saying your colonists can't finish loading it because something became unavailable while they can still load it.
 - The amends shuttle now loads the silver, items and prisoners it requires by itself, like trade shuttles do, instead of waiting for you to choose them. When something it requires can't be loaded, for example because it's forbidden, out of reach or outside the home area, the shuttle now says why with an icon over it, a note in its inspect pane and the reason beside each item in its contents tab.
 - Other windows, such as the debug log, are no longer drawn cut off and out of place while the make-amends dialog is open.
+- Loading a game saved while a cancelled trade's shuttle was still on the map no longer logs warnings about a trade agreement that couldn't be found, and a game saved right after cancelling a trade while paused no longer logs a 'tradeAgreement is null' error once loaded.
 
 ## [0.17.0] - 2026-12-05
 
