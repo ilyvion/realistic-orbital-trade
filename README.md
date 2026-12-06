@@ -61,15 +61,6 @@ Finally, make sure items are stored safely so they don't deteriorate too much. I
 
 If all else fails, a 'Force loading complete' button appears on the shuttle in god mode. It sends all of the trade's shuttles off with whatever they hold, the colony keeps the rest, and the agreed payment still arrives.
 
-### Bug reports
-
-There's an ongoing issue where people report that this mod causes problems with other shuttles. Unfortunately, every time I test these scenarios myself, everything works fine. As such, I suspect there is another mod that is causing problems, but so far I have nothing solid to go on. Should you experience this kind of problem, help me help you by doing the following:
-
-1. Make sure you have HugsLib or [The Log Publisher from HugsLib](https://steamcommunity.com/sharedfiles/filedetails/?id=2873415404).
-2. Do whatever causes the error to show up.
-3. Press Ctrl + F12, click Upload, wait until it's done, and then click Copy.
-4. Paste the link into a new [GitHub issue](https://github.com/ilyvion/realistic-orbital-trade/issues), along with any additional information you have, if any.
-
 ## Translations
 
 - [Chinese](https://steamcommunity.com/sharedfiles/filedetails/?id=3238838766) by [多事之\_](https://steamcommunity.com/profiles/76561198986560305)

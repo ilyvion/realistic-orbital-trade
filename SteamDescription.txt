@@ -1,34 +1,34 @@
-Has it ever bothered you how the orbital traders can just magically teleport items right out of your stockpiles? This mod puts an end to that. With [b]Realistic Orbital Trade[/b], your pawns will now have to load up a shuttle with the goods you sold before the orbital trader gets their hands on them AND before you get your hands on the goods you bought.
+Has it ever bothered you how the orbital traders can just magically teleport items right out of your stockpiles? This mod puts an end to that. With [b]Realistic Orbital Trade[/b], your pawns have to load the goods you sold onto a shuttle before the orbital trader gets their hands on them AND before you get your hands on the goods you bought.
 
-The mod will guide you through all the required steps using the RimWorld quest and letter systems once you've made a trade with an orbital trader.
+Once you've made a trade with an orbital trader, the mod guides you through every step using RimWorld's quest and letter systems.
 
-The mod can be added to a game at any time. Removing the mod should be fine as long as there is no active trading quest at the time. There will be a fairly large list of once-off errors when first loading such a save, however.
+The mod can be added to a game at any time. Removing it should be fine as long as no trading quest is active, though the save will show a fairly large list of once-off errors when first loaded.
 
 [h1]Features[/h1]
 
-A few highlights beyond the core shuttle-loading behavior:
+Highlights beyond the core shuttle loading:
 [list]
-[*]Renegotiate a trade (right-click the trade shuttle with a pawn) at any time, even after a trade agreement has already been reached. Also useful if an item you sold becomes unavailable or too damaged to be sold anymore. Sold goods keep their agreed price.
-[*]Colonists carry several stacks of goods per trip when loading a trade shuttle instead of one, speeding up large trades considerably.
-[*]Hire up to four haul helpers in the trade window to help load the trade shuttle. Arresting or killing one ends the offer for good and blacklists you until you return any prisoners and pay a fee, which grows with each helper you kill or keep.
-[*]Pay silver to 'buy more time' on a shuttle's departure timer if a big trade needs longer to load than it would normally wait around for.
-[*]Trades too heavy for one shuttle aren't a problem: a big sale is divided across several shuttles that take off together once they're all loaded, and a big purchase is delivered by shuttles arriving one after another. The trade window shows how much cargo each side of the deal adds up to.
-[*]Genepacks and xenogerms stored in genebanks (vanilla or modded) get hauled out to the shuttle automatically.
-[*]If your negotiator dies or otherwise becomes unavailable mid-trade, another colonist can take over so the trade can still be renegotiated.
+[*]Renegotiate a trade at any time, even after an agreement has been reached, by right-clicking the trade shuttle with a pawn; also useful if a sold item becomes unavailable or too damaged to sell. Sold goods keep their agreed price.
+[*]Colonists carry several stacks per trip when loading a trade shuttle, speeding up large trades considerably.
+[*]Hire up to four haul helpers in the trade window to help load the shuttle. Arresting or killing one ends the offer for good and blacklists you until you return any prisoners and pay a fee, which grows with each helper you kill or keep.
+[*]Pay silver to 'buy more time' on a shuttle's departure timer if a big trade needs longer to load.
+[*]A sale too heavy for one shuttle is divided across several that take off together once all are loaded; a big purchase arrives on shuttles one after another. The trade window shows the cargo weight of each side of the deal.
+[*]Genepacks and xenogerms stored in genebanks (vanilla or modded) get hauled to the shuttle automatically.
+[*]If your negotiator dies or becomes unavailable mid-trade, another colonist can take over so the trade can still be renegotiated.
 [*]Optional settings for a minimum trade value, delivering bought items by drop pod instead of shuttle, and how much item wear-and-tear is tolerated.
 [/list]
 
 [h1]Mod compatibility[/h1]
 
-Mod compatibility is probably generally good, but there might be issues with mods that modify how orbital traders work or how vanilla shuttles work.
+Compatibility is probably generally good, but mods that change how orbital traders or vanilla shuttles work may cause issues.
 
 [h2]Explicitly supported[/h2]
 [list]
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3020706506]Dynamic Trade Interface[/url] — A compatibility layer has been added to make DTI's custom trade window work correctly with ROT.
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=1440321094]Auto Seller[/url] — A compatibility layer has been added to make Auto Seller's AI trader work correctly with ROT.
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3559292908]Bulk Load For Transporters[/url] and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3742459652]Hauler's Dream[/url] — Trade shuttles are only ever loaded by ROT's own hauling, so these mods' automatic loading leaves them alone and keeps working on every other transporter and shuttle. A few of their features, such as right-click loading orders, can still load one, though.
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3400608063]Social Experience from Trade[/url] — A compatibility layer has been added to defer the social experience grant until ROT knows the trade actually delivered.
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3736861965]Find / Trade[/url] — A compatibility layer has been added so Find / Trade's automatic bartering with orbital traders goes through ROT's trade shuttles instead of trading instantly.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3020706506]Dynamic Trade Interface[/url] — DTI's custom trade window works with ROT.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=1440321094]Auto Seller[/url] — Auto Seller's AI trader works with ROT.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3559292908]Bulk Load For Transporters[/url] and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3742459652]Hauler's Dream[/url] — Their automatic loading leaves trade shuttles to ROT's own hauling and keeps working on every other transporter and shuttle. A few of their features, such as right-click loading orders, can still load a trade shuttle, though.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3400608063]Social Experience from Trade[/url] — The social experience is granted only once ROT knows the trade was actually delivered.
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3736861965]Find / Trade[/url] — Its automatic bartering with orbital traders goes through ROT's trade shuttles instead of trading instantly.
 [/list]
 
 [h2]Works with tweaks[/h2]
@@ -45,31 +45,21 @@ Mod compatibility is probably generally good, but there might be issues with mod
 
 [h2]My colonists won't load certain items onto the shuttle[/h2]
 
-Select the shuttle first: its inspect text and Contents tab list anything that can't currently be loaded and why, and the same goods are highlighted when you renegotiate. A shuttle that's fully loaded in a sale split across several shuttles waits for the others, so check those too.
+Select the shuttle first: its inspect text and Contents tab list anything that can't currently be loaded and why, and the same goods are highlighted when you renegotiate. In a sale split across several shuttles, a fully loaded shuttle waits for the others, so check those too.
 
-First, make sure the items you're trying to sell are in the colony's home area or in storage. Shuttles find sendable items the same way visiting traders find what they can buy from the colony, which is a vanilla requirement.
+Make sure the items you're selling are in the colony's home area or in storage. Shuttles find sendable items the same way visiting traders find what they can buy from the colony, which is a vanilla requirement.
 
-Items sold to a trader are protected from other colony jobs the moment the deal is struck, so colonists shouldn't eat, wear, or craft with something already sold before a hauler loads it. That protection doesn't apply retroactively to a trade that was already in progress when you update the mod, though, and it can't stop an item from disappearing some other way (destroyed, stolen in a raid, etc.). If a required item is no longer available, right-click the shuttle to renegotiate the trade and remove it from the deal instead of failing the trade.
+Sold items are protected from other colony jobs the moment the deal is struck, so colonists shouldn't eat, wear, or craft with them before a hauler loads them. That doesn't cover trades already in progress when you update the mod, nor items lost some other way (destroyed, stolen in a raid, etc.). If a required item is no longer available, right-click the shuttle to renegotiate and remove it from the deal instead of failing the trade.
 
-Finally, make sure items are stored safely so they don't deteriorate too much. If you sold an item at 50 of its 100 hit points and it's now at 40, that's not quite the item you promised to the trader anymore, and the shuttle won't accept it. The 'item condition matching tolerance' setting (2% by default) allows a small amount of wear and tear before this becomes a problem: an item's hit points can drift by that percentage of its maximum, or by 5 hit points if that's more.
+Store items safely so they don't deteriorate. If you sold an item at 50 of its 100 hit points and it's now at 40, it's not quite what you promised the trader, and the shuttle won't accept it. The 'item condition matching tolerance' setting (2% by default) allows an item's hit points to drift by that percentage of its maximum, or by 5 hit points if that's more.
 
 If all else fails, a 'Force loading complete' button appears on the shuttle in god mode. It sends all of the trade's shuttles off with whatever they hold, the colony keeps the rest, and the agreed payment still arrives.
-
-[h2]Bug reports[/h2]
-
-There's an ongoing issue where people report that this mod causes problems with other shuttles. I haven't been able to reproduce it myself, so I suspect another mod is involved. Should you experience this kind of problem, help me help you by doing the following:
-[olist]
-[*] Make sure you have HugsLib or [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2873415404]The Log Publisher from HugsLib[/url].
-[*] Do whatever causes the error to show up.
-[*] Press Ctrl + F12, click Upload, wait until it's done, and then click Copy.
-[*] Paste the link into the comment section below, along with any additional information you have, if any.
-[/olist]
 
 [h1]Translations[/h1]
 [list]
 [*] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3238838766]Chinese[/url] by [url=https://steamcommunity.com/profiles/76561198986560305]多事之_[/url]
 [/list]
-Want your translation in this list? Release a translation mod (i.e. a mod with only a Languages folder, [i]not a copy of this entire mod + the translation[/i]) for this mod, and notify me of its existence, and I'll add it to the list.
+Want your translation in this list? Release a translation mod for this mod (only a Languages folder, [i]not a copy of this entire mod + the translation[/i]) and let me know, and I'll add it.
 
 [h1]Source code[/h1]
 
