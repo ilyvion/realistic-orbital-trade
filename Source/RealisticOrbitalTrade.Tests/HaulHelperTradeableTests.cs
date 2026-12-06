@@ -96,6 +96,42 @@ internal sealed class HaulHelperTradeableTests
         );
 
     [Test]
+    public static void HiringHaulHelpersAndNothingElseHiresOnlyHaulHelpers()
+    {
+        var row = Tradeable_HaulHelpers.Offer();
+        row.ForceTo(4);
+
+        Expect.IsTrue(
+            Tradeable_HaulHelpers.HiresOnlyHaulHelpers([row]),
+            "A deal hiring only haul helpers isn't recognised as such"
+        );
+    }
+
+    [Test]
+    public static void HiringNoHaulHelpersDoesNotHireOnlyHaulHelpers() =>
+        Expect.IsFalse(
+            Tradeable_HaulHelpers.HiresOnlyHaulHelpers([Tradeable_HaulHelpers.Offer()]),
+            "An empty deal counts as hiring only haul helpers"
+        );
+
+    [Test]
+    public static void HiringHaulHelpersAlongsideATradeDoesNotHireOnlyHaulHelpers()
+    {
+        var helpers = Tradeable_HaulHelpers.Offer();
+        helpers.ForceTo(2);
+        var steel = ThingMaker.MakeThing(RimWorld.ThingDefOf.Steel);
+        steel.stackCount = 5;
+        Tradeable goods = new();
+        goods.AddThing(steel, Transactor.Colony);
+        goods.ForceTo(-5);
+
+        Expect.IsFalse(
+            Tradeable_HaulHelpers.HiresOnlyHaulHelpers([helpers, goods]),
+            "A deal that also sells goods counts as hiring only haul helpers"
+        );
+    }
+
+    [Test]
     public static void UnchangedHaulHelpersAreNoRenegotiationChange()
     {
         var changes = TradeAgreement.ComputeRenegotiationChanges(

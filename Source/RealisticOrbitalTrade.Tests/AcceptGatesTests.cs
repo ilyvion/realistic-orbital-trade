@@ -31,7 +31,8 @@ internal sealed class AcceptGatesTests
         bool canAfford = true,
         bool departing = false,
         (Tradeable tradeable, int amount)? loadedGoodsIncrease = null,
-        bool isFullCancellation = false
+        bool isFullCancellation = false,
+        bool hiresOnlyHaulHelpers = false
     ) =>
         Rimworld_TradeDeal_TryExecute.EvaluateAcceptGates(
             useThreshold,
@@ -44,7 +45,8 @@ internal sealed class AcceptGatesTests
             canAfford,
             departing,
             loadedGoodsIncrease,
-            isFullCancellation
+            isFullCancellation,
+            hiresOnlyHaulHelpers
         );
 
     [Test]
@@ -90,6 +92,7 @@ internal sealed class AcceptGatesTests
                 true,
                 false,
                 null,
+                false,
                 false
             )
         );
@@ -239,6 +242,25 @@ internal sealed class AcceptGatesTests
                 departing: true,
                 loadedGoodsIncrease: (new Tradeable(), 1),
                 isFullCancellation: true
+            )
+        );
+
+    [Test]
+    public static void NewTradeHiringOnlyHaulHelpersAsksForConfirmation() =>
+        ExpectRefused<AcceptRejection.OnlyHaulHelpers>(Evaluate(hiresOnlyHaulHelpers: true));
+
+    [Test]
+    public static void RenegotiationIsNotAskedAboutHiringOnlyHaulHelpers() =>
+        ExpectAccepted(Evaluate(isRenegotiation: true, hiresOnlyHaulHelpers: true));
+
+    [Test]
+    public static void ThresholdIsReportedBeforeHiringOnlyHaulHelpers() =>
+        ExpectRefused<AcceptRejection.BelowThreshold>(
+            Evaluate(
+                useThreshold: true,
+                combinedValue: 0f,
+                threshold: 100f,
+                hiresOnlyHaulHelpers: true
             )
         );
 }

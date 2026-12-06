@@ -79,6 +79,13 @@ internal sealed class Tradeable_HaulHelpers : Tradeable
     }
 
     /// <summary>
+    /// Whether <paramref name="tradeables"/> hire haul helpers and exchange nothing else.
+    /// </summary>
+    internal static bool HiresOnlyHaulHelpers(List<Tradeable> tradeables) =>
+        tradeables.Any(t => t is Tradeable_HaulHelpers { CountToTransfer: not 0 })
+        && TradeAgreement.IsFullCancellation(tradeables);
+
+    /// <summary>
     /// Whether a trade window opened for <paramref name="tradeAgreement"/> offers haul helpers:
     /// only for a new trade with the orbital trader the window is open for, and only until the
     /// colony has arrested or killed one.

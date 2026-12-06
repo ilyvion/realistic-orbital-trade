@@ -468,6 +468,46 @@ internal sealed class TradeScene : IDisposable
         return offered;
     }
 
+    // Opens comms, hires this many haul helpers without trading anything else and accepts, then
+    // answers the confirmation accepting asks for. Returns whether it asked; the trade dialog is
+    // closed afterwards either way.
+    internal bool HireOnlyHaulHelpers(int count, bool confirm)
+    {
+        TradeShip.TryOpenComms(Negotiator);
+        var dialog = Find.WindowStack.WindowOfType<Dialog_Trade>();
+        TradeAgreement = TradeShipData.tradeAgreementForQuest;
+        Expect.IsNotNull(dialog, "Comms didn't open the trade dialog");
+        if (dialog == null)
+        {
+            return false;
+        }
+
+        var deal = TradeSession.deal;
+        var helperRow = deal.AllTradeables.OfType<Tradeable_HaulHelpers>().FirstOrDefault();
+        Expect.IsNotNull(helperRow, "The trade dialog doesn't offer haul helpers");
+        helperRow?.ForceTo(count);
+        deal.UpdateCurrencyCount();
+
+        var accepted = deal.TryExecute(out _);
+        var text = "RealisticOrbitalTrade.ConfirmOnlyHaulHelpers".Translate();
+        var box = Find
+            .WindowStack.Windows.OfType<Dialog_MessageBox>()
+            .FirstOrDefault(b => b.text == text);
+        Expect.IsFalse(accepted, "Hiring only haul helpers was accepted without asking");
+        if (box != null)
+        {
+            if (confirm)
+            {
+                box.buttonAAction();
+            }
+            _ = Find.WindowStack.TryRemove(box, doCloseSound: false);
+        }
+
+        dialog.Close(doCloseSound: false);
+        TradeSession.Close();
+        return box != null;
+    }
+
     // Sells this many to another trader through its trade dialog and accepts.
     internal void SellTo(TradeShip trader, ThingDef def, int count)
     {

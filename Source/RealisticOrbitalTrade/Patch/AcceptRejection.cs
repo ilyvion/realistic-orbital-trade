@@ -25,4 +25,7 @@ internal abstract partial class AcceptRejection
         : AcceptRejection;
 
     public sealed class FullCancellation : AcceptRejection;
+
+    /// <summary>A new trade hires haul helpers and exchanges nothing else.</summary>
+    public sealed class OnlyHaulHelpers : AcceptRejection;
 }

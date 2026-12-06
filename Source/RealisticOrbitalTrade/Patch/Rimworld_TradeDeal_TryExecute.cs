@@ -111,6 +111,11 @@ internal static class Rimworld_TradeDeal_TryExecute
             isFullCancellation = TradeAgreement.IsFullCancellation(newTradeables);
         }
 
+        var hiresOnlyHaulHelpers =
+            !isRenegotiation
+            && !onlyHaulHelpersConfirmed
+            && Tradeable_HaulHelpers.HiresOnlyHaulHelpers(__instance.AllTradeables);
+
         var rejection = EvaluateAcceptGates(
             useThreshold,
             combinedTradeValue,
@@ -122,7 +127,8 @@ internal static class Rimworld_TradeDeal_TryExecute
             canAfford,
             Utils.RenegotiatingBecauseDeparting,
             loadedGoodsIncrease,
-            isFullCancellation
+            isFullCancellation,
+            hiresOnlyHaulHelpers
         );
         if (rejection != null)
         {
@@ -218,7 +224,8 @@ internal static class Rimworld_TradeDeal_TryExecute
                             }
                         )
                     );
-                }
+                },
+                onlyHaulHelpers: _ => ConfirmOnlyHaulHelpers(__instance)
             );
 
             actuallyTraded = false;
@@ -249,9 +256,50 @@ internal static class Rimworld_TradeDeal_TryExecute
         }
     }
 
+    // Set while a confirmed haul-helpers-only deal is accepted again, so it isn't asked about twice.
+    private static bool onlyHaulHelpersConfirmed;
+
+    /// <summary>
+    /// Asks whether the player means to hire haul helpers without trading anything else, and if so
+    /// accepts <paramref name="deal"/> and closes the trade window, as its Accept button would.
+    /// </summary>
+    internal static void ConfirmOnlyHaulHelpers(TradeDeal deal)
+    {
+        // The Accept button is clicked while its trade window is being drawn.
+        var tradeWindow = Find.WindowStack.currentlyDrawnWindow;
+        Find.WindowStack.Add(
+            Dialog_MessageBox.CreateConfirmation(
+                "RealisticOrbitalTrade.ConfirmOnlyHaulHelpers".Translate(),
+                () =>
+                {
+                    onlyHaulHelpersConfirmed = true;
+                    try
+                    {
+                        if (!deal.TryExecute(out var actuallyTraded))
+                        {
+                            return;
+                        }
+
+                        if (actuallyTraded)
+                        {
+                            Verse.Sound.SoundStarter.PlayOneShotOnCamera(SoundDefOf.ExecuteTrade);
+                        }
+
+                        tradeWindow?.Close(doCloseSound: !actuallyTraded);
+                    }
+                    finally
+                    {
+                        onlyHaulHelpersConfirmed = false;
+                    }
+                }
+            )
+        );
+    }
+
     /// <summary>
     /// The first reason accepting a deal must be refused, in the order the checks run, or
-    /// <see langword="null"/> if it can be accepted. The last three only apply to a renegotiation,
+    /// <see langword="null"/> if it can be accepted. <paramref name="hiresOnlyHaulHelpers"/> only
+    /// applies to a new trade. The three before it only apply to a renegotiation,
     /// and <paramref name="loadedGoodsIncrease"/>, the first thing the deal sells more of than was
     /// agreed, only to one triggered by the trader departing.
     /// A <see langword="null"/> <paramref name="incomingPlan"/> means something bought is too heavy
@@ -268,7 +316,8 @@ internal static class Rimworld_TradeDeal_TryExecute
         bool canAfford,
         bool renegotiatingBecauseDeparting,
         (Tradeable tradeable, int amount)? loadedGoodsIncrease,
-        bool isFullCancellation
+        bool isFullCancellation,
+        bool hiresOnlyHaulHelpers
     )
     {
         var belowThreshold = useMinimumTradeThreshold && combinedTradeValue < minimumTradeThreshold;
@@ -281,7 +330,8 @@ internal static class Rimworld_TradeDeal_TryExecute
         return belowThreshold ? new AcceptRejection.BelowThreshold()
             : overOutgoing ? new AcceptRejection.OverOutgoingCapacity()
             : overIncoming ? new AcceptRejection.OverIncomingCapacity()
-            : !isRenegotiation ? null
+            : !isRenegotiation
+                ? (hiresOnlyHaulHelpers ? new AcceptRejection.OnlyHaulHelpers() : null)
             : !canAfford ? new AcceptRejection.CannotAfford()
             : renegotiatingBecauseDeparting && loadedGoodsIncrease is var (tradeable, amount)
                 ? new AcceptRejection.CantChangeLoadedGoods(tradeable, amount)
